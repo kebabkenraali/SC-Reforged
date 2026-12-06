@@ -21,6 +21,18 @@ func _initialize() -> void:
 	_check("hands-off altitude drift < 300 m", absf(a.global_position.y - 3000.0) < 300.0,
 		"alt %.0f m, speed %.0f m/s" % [a.global_position.y, a.speed()])
 
+	# A target directly behind crosses from one side to the other as the
+	# aircraft turns. The bank command must keep the original turn direction.
+	a.respawn(Vector3(0, 3000, 0), 0.0, 220.0)
+	a._behind_dir = 0
+	a.steer_towards(Vector3(1000, 3000, 10000), 0.55, 300.0)
+	var first_turn: float = signf(a.controls.y)
+	a.steer_towards(Vector3(-1000, 3000, 10000), 0.55, 300.0)
+	var second_turn: float = signf(a.controls.y)
+	_check("behind waypoint keeps a consistent turn direction",
+		first_turn > 0.0 and second_turn == first_turn,
+		"turn commands %.0f -> %.0f" % [first_turn, second_turn])
+
 	# Full aft stick: high g and a climb.
 	a.respawn(Vector3(0, 3000, 0), 0.0, 230.0)
 	var max_g := 0.0

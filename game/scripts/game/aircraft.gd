@@ -12,12 +12,15 @@ signal crashed(aircraft)
 @export var wing_area := 27.9
 @export var thrust_mil := 76000.0
 @export var thrust_ab := 127000.0
+var drag_scale := 1.0  # manual: Realistic Flight on the F-16 adds 20% wing drag
 @export var cd0 := 0.022
 @export var induced_k := 0.11
 @export var cl_alpha := 4.6
 @export var aoa_max := 0.42
 @export var max_roll_rate := 4.2
 @export var max_g := 9.0
+const AI_COMBAT_BANK_LIMIT := 0.7853981634
+const AI_EVASION_BANK_LIMIT := 1.0471975512
 
 var terrain                     # sc_terrain.gd instance
 var velocity := Vector3.ZERO
@@ -30,6 +33,9 @@ var is_player := false
 var alive := true
 var health := 100.0
 var max_health := 100.0   # the original Kill Number of the aircraft type
+## Internal fuel, normalized 0..1. The original HUD/gauges read this value;
+## afterburner and high throttle drain it faster (see _physics_process).
+var fuel := 1.0
 var on_ground := false
 var aoa := 0.0
 var g_force := 1.0
@@ -82,6 +88,8 @@ var land_at = null
 ## (set by flight_scene) before the mission script removes it.
 var taxi_to = null
 var _behind_dir := 0       # steer_heading: turn direction kept while the aim is behind
+var _towards_behind_dir := 0
+var _steering_bank_limit := 1.35
 
 var model_instance: MeshInstance3D
 var _ai_target := Vector3.ZERO
@@ -157,6 +165,12 @@ func _physics_process(dt: float) -> void:
 	_gun_cooldown -= dt
 	missile_cooldown -= dt
 	cm_cooldown -= dt
+	# Fuel burn: idle/cruise lasts ~45 min; full afterburner ~12 min, close to
+	# the original F-16 endurance. Zero fuel cuts thrust (the MFD warns early).
+	var burn := 0.00037 * (0.45 + 0.55 * clampf(throttle, 0.0, 1.0))
+	if afterburner:
+		burn += 0.00118
+	fuel = maxf(0.0, fuel - burn * dt)
 	incoming = incoming.filter(func(m): return is_instance_valid(m) and m.alive)
 
 
@@ -180,7 +194,7 @@ func _flight(dt: float) -> void:
 	var lift_mag := q * wing_area * cl
 	var vdir := velocity / spd if spd > 1.0 else fwd
 	var lift_dir := right.cross(vdir).normalized()
-	var drag := q * wing_area * (cd0 + induced_k * cl * cl + (0.09 if brakes else 0.0))
+	var drag := q * wing_area * (cd0 + induced_k * cl * cl + (0.09 if brakes else 0.0)) * drag_scale
 	var thrust := (thrust_ab if afterburner else thrust_mil * throttle) * clampf(rho / 1.225, 0.25, 1.0)
 
 	var force := fwd * thrust + lift_dir * lift_mag - vdir * drag - right * q * wing_area * 0.6 * beta
@@ -204,6 +218,15 @@ func _flight(dt: float) -> void:
 	var authority := clampf(q / 15000.0, 0.15, 1.0)
 	var roll_rate := controls.y * max_roll_rate * authority
 	var yaw_rate := controls.z * 0.45 * authority + beta * 3.0
+	var bank_limit: float = _steering_bank_limit
+	_steering_bank_limit = 1.35
+	if bank_limit < 1.35 and dt > 0.0:
+		var bank := -b.get_euler().z
+		var next_bank := bank + roll_rate * dt
+		if absf(bank) <= bank_limit and absf(next_bank) > bank_limit:
+			roll_rate = (clampf(next_bank, -bank_limit, bank_limit) - bank) / dt
+		elif absf(bank) > bank_limit and bank * roll_rate > 0.0:
+			roll_rate = 0.0
 
 	if on_ground:
 		pitch_rate = minf(pitch_rate, 0.6) if spd > 70.0 else 0.0
@@ -231,7 +254,7 @@ func _ground(dt: float) -> void:
 	# pixel made the landing bounce off forever. PIN the plane to the ground
 	# while the roll-out runs; a pilot asking for pitch-up (take-off
 	# rotation) lifts off the normal way.
-	if on_ground and global_position.y <= h + 0.6 and controls.x <= 0.05:
+	if on_ground and controls.x <= 0.05:
 		global_position.y = h
 		velocity.y = 0.0
 		var friction := (6.0 if brakes else 0.4) * dt
@@ -300,6 +323,9 @@ func explode() -> void:
 
 func respawn(pos: Vector3, heading: float, spd := 220.0) -> void:
 	standby = false   # a respawn into position implies active duty
+	_behind_dir = 0
+	_towards_behind_dir = 0
+	_steering_bank_limit = 1.35
 	global_position = pos
 	global_transform.basis = Basis(Vector3.UP, heading)
 	velocity = -global_transform.basis.z * spd
@@ -341,6 +367,7 @@ func _ai(dt: float) -> void:
 		return
 	if on_ground:
 		if taxi_to != null:
+			afterburner = false
 			# Ground steering uses controls.z (yaw). Roll clear of the runway,
 			# then park: the C-130 stays visible while the debrief radio plays.
 			var to := Vector3(taxi_to.x - global_position.x, 0.0, taxi_to.z - global_position.z)
@@ -373,7 +400,7 @@ func _ai(dt: float) -> void:
 		var m: Node3D = incoming[0]
 		var away := (global_position - m.global_position).normalized()
 		var side := away.cross(Vector3.UP).normalized() * 3000.0
-		steer_towards(global_position + side + Vector3.UP * 200.0, 1.0, 200.0)
+		steer_towards(global_position + side + Vector3.UP * 200.0, 1.0, 200.0, AI_EVASION_BANK_LIMIT)
 		throttle = 1.0
 		afterburner = true
 		return
@@ -392,7 +419,7 @@ func _ai(dt: float) -> void:
 		# Never dive for speed below 800 m over the ground under the aim point.
 		if terrain != null and spd < 160.0:
 			aim.y = maxf(aim.y, terrain.height_at(aim.x, aim.z) + 800.0)
-		steer_towards(aim, pull, 250.0)
+		steer_towards(aim, pull, 250.0, AI_COMBAT_BANK_LIMIT)
 		throttle = 1.0
 		afterburner = spd < 230.0 or global_position.distance_to(attack_point) > 4000.0
 		return
@@ -449,7 +476,7 @@ func _terrain_escape() -> bool:
 		return false
 	var out := Vector3(velocity.x, 0.0, velocity.z)
 	out = out.normalized() if out.length() > 1.0 else -global_transform.basis.z
-	steer_towards(global_position + out * 3000.0 + Vector3.UP * 3000.0, 1.0, 250.0)
+	steer_towards(global_position + out * 3000.0 + Vector3.UP * 3000.0, 1.0, 250.0, AI_COMBAT_BANK_LIMIT)
 	throttle = 1.0
 	afterburner = true
 	return true
@@ -496,7 +523,7 @@ func _fly_formation() -> bool:
 
 ## Bank-to-turn steering used by AI and the autopilot. `max_pull` limits the
 ## stick, `floor_agl` is the height above ground the AI refuses to go below.
-func steer_towards(target: Vector3, max_pull := 0.7, floor_agl := 600.0) -> void:
+func steer_towards(target: Vector3, max_pull := 0.7, floor_agl := 600.0, max_bank := 1.35, rear_pull := 0.6, turn_pull := 0.8) -> void:
 	var b := global_transform.basis
 	var to := (target - global_position)
 	var ground_h: float = terrain.height_at(global_position.x, global_position.z) if terrain else 0.0
@@ -504,14 +531,24 @@ func steer_towards(target: Vector3, max_pull := 0.7, floor_agl := 600.0) -> void
 	if agl < floor_agl:
 		to.y = maxf(to.y, to.length() * clampf((floor_agl - agl) / floor_agl, 0.2, 0.8))
 	var local := b.transposed() * to.normalized()
-	var desired_bank := clampf(atan2(local.x, -local.z) * 3.5, -1.35, 1.35)
-	if local.z > 0.0:
-		desired_bank = signf(local.x if absf(local.x) > 0.01 else 1.0) * 1.35  # target behind: hard turn
+	var ang := atan2(local.x, -local.z)
+	# Hold one turn direction while the target crosses the rear bearing.
+	# Otherwise local.x changes sign at the singularity and the bank command
+	# flips every frame, leaving the aircraft in a tight turn around the target.
+	if absf(ang) > 2.4:
+		if _towards_behind_dir == 0:
+			_towards_behind_dir = 1 if local.x >= 0.0 else -1
+		ang = _towards_behind_dir * PI
+	elif absf(ang) < 1.6:
+		_towards_behind_dir = 0
+	var bank_limit: float = clampf(max_bank, 0.1, 1.35)
+	_steering_bank_limit = bank_limit
+	var desired_bank := clampf(ang * 3.5, -bank_limit, bank_limit)
 	var bank := -b.get_euler().z
 	controls.y = clampf((desired_bank - bank) * 2.0, -1.0, 1.0)
-	var behind_pull := 0.6 * max_pull if local.z > 0.0 and max_pull > 0.5 else 0.0
-	controls.x = clampf(local.y * 3.0 + absf(local.x) * 0.8 + behind_pull, -0.3, max_pull)
-	controls.z = 0.0
+	var behind_pull: float = rear_pull * max_pull if local.z > 0.0 and max_pull > 0.5 else 0.0
+	controls.x = clampf(local.y * 3.0 + absf(local.x) * turn_pull + behind_pull, -0.3, max_pull)
+	controls.z = _coordinated_turn_rudder(desired_bank)
 
 
 ## Line-up steering: banks toward a horizontal bearing; pitch is left at 0,
@@ -535,8 +572,15 @@ func steer_heading(aim: Vector3, max_bank := 0.5) -> void:
 		ang = _behind_dir * PI
 	elif absf(ang) < 1.6:
 		_behind_dir = 0
-	var desired_bank := clampf(ang * 2.0, -max_bank, max_bank)
+	var bank_limit: float = clampf(max_bank, 0.1, 1.35)
+	_steering_bank_limit = bank_limit
+	var desired_bank := clampf(ang * 2.0, -bank_limit, bank_limit)
 	var bank := -b.get_euler().z
 	controls.y = clampf((desired_bank - bank) * 2.0, -1.0, 1.0)
 	controls.x = 0.0
-	controls.z = 0.0
+	controls.z = _coordinated_turn_rudder(desired_bank)
+
+
+func _coordinated_turn_rudder(bank: float) -> float:
+	var turn_rate: float = tan(bank) * G / maxf(speed(), 60.0)
+	return clampf(turn_rate / 0.45, -1.0, 1.0)

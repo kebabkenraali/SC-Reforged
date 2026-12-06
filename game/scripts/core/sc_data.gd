@@ -85,14 +85,18 @@ func mount(dir: String) -> String:
 	for n in img.files:
 		if not "/" in n:
 			files[n] = [img.file_source(n), 0, img.files[n][1]]
-	# Archive search order follows SC.CFG: liltre, bigtre, voclist (first wins).
-	# TOBIGTRE.TRE is the Tactical Operations add-on: it is merged last so the
-	# base game keeps priority on shared names, but its 30 missions and art
-	# become readable from the player's own CD install.
-	for tre_name in ["VOCLIST.TRE", "BIGTRE.TRE", "TOBIGTRE.TRE"]:
+	# Base archives are indexed first. Tactical Operations archives add unique
+	# files only, preserving the base game's entries for shared names.
+	# TOVOCLST.TRE holds 658 Tactical Operations voice recordings that are not
+	# in VOCLIST.TRE; without it those conversations lose their speech.
+	for tre_name in ["VOCLIST.TRE", "BIGTRE.TRE"]:
 		var src = img.file_source(tre_name)
 		if src != null:
 			files.merge(Tre.index(src), true)
+	for tre_name in ["TOBIGTRE.TRE", "TOVOCLST.TRE"]:
+		var src = img.file_source(tre_name)
+		if src != null:
+			files.merge(Tre.index(src), false)
 	var lil = ByteSource.open_file(dir + "/LILTRE.TRE")
 	if lil == null:
 		lil = img.file_source("LILTRE.TRE")

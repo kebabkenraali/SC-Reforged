@@ -1,10 +1,8 @@
 ## Runtime loader for externally supplied aircraft models.
 ##
-## Free (CC0 / CC-BY) 3D-drop-ins are supported: put a .glb in game/models/
-## named after the aircraft, e.g. F-16, MIG29, and it is used instead of the
-## original RealSpace mesh (settings: video -> modern_models can bypass this).
-## See game/models/README.md for where the current drop-ins came from and
-## their license terms.
+## Optional local-only .glb overrides can be placed in game/models/ for private
+## testing. This folder is ignored and excluded from distribution builds; the
+## archived models and their licences are documented under arkisto/.
 extends RefCounted
 
 const BASER := "res://models/"

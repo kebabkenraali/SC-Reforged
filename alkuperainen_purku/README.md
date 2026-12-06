@@ -38,7 +38,16 @@ $env:SC_GAME_DIR = "C:/AI_Projektit/SC-REFORGED"
 python tools\cutscenes\trace_mid.py 1        # MID1:n display list -> JSON
 python tools\cutscenes\subtitles.py          # tekstitykset
 
-# 3) Tarkistus: kaikki pelidata luetaan alkuperäisistä tiedostoista
+# 3) Grafiikoiden purku paikalliseen grafiikat/-kansioon (vain stdlib)
+$env:SC_GAME_DIR = "C:/AI_Projektit/SC-REFORGED"
+python tools\cutscenes\dump_grafiikat.py
+#    -> paletti.png, 4 x <PAK>/NNN_FF.png, raaka/*.bin, objektit.txt
+
+# 4) Halutun cutscenen renderöinti paikalliseksi kuvasarjaksi/sheetiksi
+python tools\cutscenes\record_video.py est0 --frames 0,1000,2000,3000,4000,5000
+#    -> alkuperainen_purku/videot/<nimi>/ (manifest.json, sheet.png, frame_*.png)
+
+# 5) Tarkistus: kaikki pelidata luetaan alkuperäisistä tiedostoista
 .\Aja_Testit.ps1 -Taydet 0 -Data "C:/AI_Projektit/SC-REFORGED"
 ```
 
@@ -57,6 +66,17 @@ pefile, pillow, numpy. Mitään näistä tuotoksista ei saa commitoida.
 | `OPTTEST.EXE/ovl_4b1e_*.asm` | keskustelut, tulosten (`misn2op`) luku, lennon aloitus, uusi kampanja |
 | `OPTTEST.EXE/ovl_4b32_*.asm` | kirjanpitotapahtumat (`22 n`), peli ohi (`1d`), tappotaulu |
 | `OPTTEST.EXE/ovl_4b36_*.asm` | aseidenlatausruutu (`16`), asekatalogi (`17`), kirjanpito (`19`) |
+| `grafiikat/paletti.png` | VGA-paletti (256 väriä, 6 bittiä kanavaa kohti) |
+| `grafiikat/GAMEFLOW_*/NNN_FF.png` | SHP-muotiset RLE-kuvat: PAK-entry N, frame F, läpinäkyvä tausta |
+| `grafiikat/raaka/*.bin` | raa'at PAK/IFF-tiedostot vain paikallista lukemista varten |
+| `grafiikat/objektit.txt` | OBJECTS-luettelo (peruspeli + Tactical Operations) |
+| `videot/<nimi>/` | paikallisesti renderoidut cutscene-framet, sprite-sheet ja manifest |
 | `tutkimus/` | istuntojen aikana tehdyt väliaikaiset listaukset ja vedokset |
+
+Grafiikoiden purku 24.11.2026: 2260 PNG-frameä (OPTSHPS 906, CONVSHPS 1175,
+OPTSHPS2 49, CONVSHP2 130), noin 6,9 Mt. Lähde on pelaajan oma asennus
+`C:/AI_Projektit/SC-REFORGED`. Kuvat ovat vain paikallinen referenssi: remake
+purkaa samat SHP-muodot itse ajonaikaisesti (`game/scripts/formats/sc_shape.gd`)
+eikä käytä näitä PNG:iä pelissä.
 
 Vanhemmat lineaariset vedokset ovat yhä kansiossa `docs/DEKOMPILU/` (sekin paikallinen).

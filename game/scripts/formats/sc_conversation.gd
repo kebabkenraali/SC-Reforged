@@ -45,14 +45,21 @@ static func parse(r: PackedByteArray) -> Array:
 			0x0a:
 				pos = _voc_text(r, pos + 2, step)
 			0x0b, 0x0c:
-				step.target = pos + 3 + r[pos + 1]
+				# libRealSpace ConvData::checkJumps: target = offset + 3 + u16.
+				step.target = pos + 3 + r.decode_u16(pos + 1)
 				pos += 3
 			0x0e:
+				# CONV_SELECT_WING: op + screen + wing (a wingman choice).
+				step.screen = r[pos + 1]
+				step.wing = r[pos + 2]
 				pos += 3
-			0x0f:
+			0x0f, 0x10, 0x11, 0x12:
+				# choose wingman / NOP / original wingman / NOP: one byte each.
 				pos += 1
 			_:
-				break
+				# Do not truncate the remaining script on an unknown byte.
+				# Advance one byte and let the next known command be parsed.
+				pos += 1
 		out.append(step)
 		if pos <= start:
 			break

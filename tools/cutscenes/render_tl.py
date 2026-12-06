@@ -15,7 +15,11 @@ cache = {}
 def shape(name, idx):
     k = (name, idx)
     if k not in cache:
-        blob = arc(name)
+        if idx < 0 and '@' in name:
+            archive, offset = name.rsplit('@', 1)
+            blob = arc(archive)[int(offset):]
+        else:
+            blob = arc(name)
         if idx >= 0:
             e, f = sclib.pak(blob)[idx]
             blob = sclib.lzw(e[4:]) if f == 0x20 else e

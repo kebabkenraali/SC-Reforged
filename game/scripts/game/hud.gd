@@ -5,14 +5,22 @@ extends Control
 const GREEN := Color(0.35, 1.0, 0.45, 0.9)
 const AMBER := Color(1.0, 0.7, 0.25, 0.95)
 const RED := Color(1.0, 0.25, 0.2, 0.95)
+const BLACK_OUTLINE := Color(0.0, 0.0, 0.0, 0.96)
 const MS_TO_KTS := 1.94384
+const WEAPONS := preload("res://scripts/game/weapons.gd")
 const M_TO_FT := 3.28084
+const HUD_VERTICAL_LIFT := 48.0
+const COCKPIT_FONT_SCALE := 1.5
+const COCKPIT_OUTLINE_SCALE := 1.35
 
 var scene
 var _msg := ""
 var _msg_time := 0.0
 var _msg_len := 0.0
+var _cockpit_framebuffer := false
 var hide_text := false   # cockpit uses 3D gauges; screen-fixed text would slide
+var _bomb_release_time := 0.0   # seconds since bomb release; 0 = no bomb in flight
+var _last_bomb_impact = null   # retained impact point for post-release preview (null = none)
 
 
 func _ready() -> void:
@@ -36,11 +44,20 @@ func last_message_age() -> float:
 func _process(dt: float) -> void:
 	# Real time: under fast travel (time_scale 8) messages must stay readable.
 	_msg_time -= dt / maxf(Engine.time_scale, 0.001)
+	if scene != null and scene.rig != null:
+		# Keep screen HUD hidden in external views even if reparenting order
+		# leaves us inside HUDFramebuffer for one frame. `_draw()` computes
+		# `in_framebuffer` separately for cockpit text rendering.
+		visible = scene.rig.mode in [1, 2]
 	queue_redraw()
 
 
 func _draw() -> void:
 	if scene == null or scene.player == null or size.y < 100.0:
+		return
+	var in_framebuffer: bool = get_parent() != null and get_parent().name == "HUDFramebuffer"
+	_cockpit_framebuffer = in_framebuffer
+	if scene.rig == null or scene.rig.mode not in [1, 2]:
 		return
 	var p = scene.player
 	var cam: Camera3D = scene.rig.camera
@@ -48,17 +65,16 @@ func _draw() -> void:
 	var c := sz * 0.5
 	var u := sz.y / 1080.0   # scale unit
 	var font := get_theme_default_font()
-	var fs := int(20 * u)
+	var fs := _font_size(sz.y, in_framebuffer)
 	var b: Basis = p.global_transform.basis
 	var in_range := false
 	# The cockpit HUD framebuffer is the aircraft-attached HUD: draw its text.
 	# A plain screen-space overlay in cockpit view would slide with the head.
-	var in_framebuffer: bool = get_parent() != null and get_parent().name == "HUDFramebuffer"
 	hide_text = scene.rig.mode in [1, 2] and not scene.vr_active and not in_framebuffer
 
 	# Heading tape — along the BOTTOM of the HUD (original manual p. 59).
 	var heading := fposmod(rad_to_deg(atan2(-b.z.x, b.z.z)), 360.0)
-	var tape_y := sz.y - 72.0 * u
+	var tape_y := sz.y - (72.0 + HUD_VERTICAL_LIFT) * u
 	draw_line(Vector2(c.x - 240 * u, tape_y), Vector2(c.x + 240 * u, tape_y), GREEN, 2.0)
 	for d in range(-30, 31, 5):
 		var hd := fposmod(roundf(heading / 5.0) * 5.0 + d, 360.0)
@@ -75,6 +91,7 @@ func _draw() -> void:
 	# later, just above the tape).
 	draw_colored_polygon(PackedVector2Array([Vector2(c.x, tape_y + 10 * u),
 		Vector2(c.x - 8 * u, tape_y - 4 * u), Vector2(c.x + 8 * u, tape_y - 4 * u)]), AMBER)
+	# Waypoint direction is drawn as a steering caret later in `_draw()`.
 
 	# Airspeed (left) and altitude (right) vertical tapes, manual p. 57-59.
 	var kts: float = p.speed() * MS_TO_KTS
@@ -113,14 +130,20 @@ func _draw() -> void:
 		var major := ft % 500 == 0
 		draw_line(Vector2(alt_x, y), Vector2(alt_x + (14 if major else 7) * u, y), GREEN, 2.0)
 		if major and not hide_text:
-			draw_string(font, Vector2(alt_x + 16 * u, y + 6 * u), "%02d" % (ft / 100),
-				HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs * 0.7), GREEN)
+			_draw_outlined_string(font, Vector2(alt_x + 16 * u, y + 6 * u), "%02d" % (ft / 100),
+				HORIZONTAL_ALIGNMENT_LEFT, int(fs * 0.7), GREEN, 1.4 * u)
 	# Long dash = altitude above sea level; caret (>) = altitude above terrain.
 	draw_line(Vector2(alt_x - 8 * u, c.y), Vector2(alt_x + 30 * u, c.y), AMBER, 3.0)
 	var ground_ft := alt_ft - agl_ft
 	var caret_y := clampf(c.y + (alt_ft - ground_ft) / ft_per_px, tape_top, tape_bot)
 	draw_colored_polygon(PackedVector2Array([Vector2(alt_x - 8 * u, caret_y),
 		Vector2(alt_x - 22 * u, caret_y - 8 * u), Vector2(alt_x - 22 * u, caret_y + 8 * u)]), GREEN)
+	# Exact ALT/KTS readouts beside the moving tapes: these remain legible on
+	# the HUD glass without replacing the cockpit's mechanical/3D instruments.
+	var readouts: Dictionary = _readout_rects(sz)
+	var digital_values: Dictionary = _readout_values(kts, alt_ft)
+	_readout_box(font, readouts.kts, digital_values.kts, fs, u)
+	_readout_box(font, readouts.alt, digital_values.alt, fs, u)
 	# Distance to waypoint, nautical miles, just below the altitude tape.
 	var d_nm := 0.0
 	if scene.mission != null and scene.nav_index < scene.waypoints.size():
@@ -219,17 +242,40 @@ func _draw() -> void:
 			_text(font, "AGM LOCK %.1f km" % (gp.distance_to(p.global_position) / 1000.0), s - Vector2(0, r + 8 * u), fs * 0.8, GREEN)
 
 	# CCIP: where a bomb released now would hit, joined to the flight path marker
+	var bombs_flying: Array = scene.get("bombs_in_flight") if scene else []
+	var tracking_bomb: bool = bombs_flying != null and bombs_flying.size() > 0
+	if tracking_bomb and _bomb_release_time <= 0.0:
+		_bomb_release_time = Time.get_ticks_msec() / 1000.0
+	elif not tracking_bomb and _bomb_release_time > 0.0:
+		_bomb_release_time = 0.0
+		_last_bomb_impact = null   # bomb landed - retire the retained target picture
+	var preview_target = null
 	if scene.weapon_mode == "bomb" and p.alive and not p.on_ground:
 		var sp: Dictionary = scene.next_bomb_spec()
 		if not sp.is_empty():
 			var impact = preload("res://scripts/game/bomb.gd").predict_impact(p.global_position, p.velocity, sp.drag, scene.terrain)
 			if impact != null and not cam.is_position_behind(impact):
+				_last_bomb_impact = impact
 				var s := cam.unproject_position(impact)
 				draw_arc(s, 14 * u, 0, TAU, 24, AMBER, 2.0)
 				draw_circle(s, 2.5 * u, AMBER)
 				var fpm3: Vector3 = p.global_position + p.velocity.normalized() * 500.0
 				if not cam.is_position_behind(fpm3):
 					draw_line(cam.unproject_position(fpm3), s, Color(AMBER, 0.6), 1.5)
+				# Nearest live ground target = the aiming target for the preview
+				var best: float = 1.0e9
+				for o in scene.targets:
+					if o == null or not o.alive or not o.has_method("center"):
+						continue
+					var d: float = o.center().distance_to(impact)
+					if d < best:
+						best = d
+						preview_target = o.center()
+
+	# Bomb preview: live drop solution before release, retained target picture
+	# after release until impact. Only in the plain HUD view, not the cockpit.
+	if _last_bomb_impact != null and not in_framebuffer and scene.rig.mode == 0:
+		_bomb_preview(font, u, fs, _last_bomb_impact, preview_target, tracking_bomb)
 
 	# Incoming missiles: red marker on the missile and a blinking warning
 	var threats := 0
@@ -317,9 +363,9 @@ func _draw() -> void:
 	if not hide_text:
 		var Weapons = preload("res://scripts/game/weapons.gd")
 		# G force: current above maximum, UPPER LEFT (manual p. 59).
-		draw_string(font, Vector2(40 * u, 54 * u), "G", HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs * 0.7), GREEN)
-		draw_string(font, Vector2(70 * u, 54 * u), "%.1f" % p.g_force, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, GREEN)
-		draw_string(font, Vector2(70 * u, 82 * u), "9.0", HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs * 0.7), Color(GREEN, 0.7))
+		_draw_outlined_string(font, Vector2(40 * u, 54 * u), "G", HORIZONTAL_ALIGNMENT_LEFT, int(fs * 0.7), GREEN, 1.4 * u)
+		_draw_outlined_string(font, Vector2(70 * u, 54 * u), "%.1f" % p.g_force, HORIZONTAL_ALIGNMENT_LEFT, fs, GREEN, 1.4 * u)
+		_draw_outlined_string(font, Vector2(70 * u, 82 * u), "9.0", HORIZONTAL_ALIGNMENT_LEFT, int(fs * 0.7), Color(GREEN, 0.7), 1.4 * u)
 		# GEAR / FLAPS / BRAKE: UPPER RIGHT (manual p. 60).
 		var upper_right := []
 		if p.get("gear_down") == true: upper_right.append("GEAR")
@@ -329,16 +375,16 @@ func _draw() -> void:
 			_right(font, upper_right[i], Vector2(sz.x - 40 * u, (54 + i * 28) * u), fs * 0.8, AMBER)
 
 		# Weapons remaining + selected weapon + IN RNG: LOWER LEFT (manual p. 64).
-		var arms := []
-		for name in p.missiles:
-			if Weapons.mode_of(name) == scene.weapon_mode:
-				arms.append("%s %d" % [Weapons.label(name), p.missiles[name]])
-		draw_string(font, Vector2(40 * u, sz.y - 112 * u), " ".join(arms) if arms.size() else "EMPTY",
-			HORIZONTAL_ALIGNMENT_LEFT, -1, fs, GREEN)
-		draw_string(font, Vector2(40 * u, sz.y - 84 * u), Weapons.MODE_LABELS[scene.weapon_mode],
-			HORIZONTAL_ALIGNMENT_LEFT, -1, fs, GREEN)
+		var selected: String = ""
+		if scene.get("selected_weapon") != null:
+			selected = String(scene.get("selected_weapon"))
+		_draw_outlined_string(font, Vector2(40 * u, sz.y - 112 * u),
+			arms_text(p.missiles, scene.weapon_mode, selected),
+			HORIZONTAL_ALIGNMENT_LEFT, fs, GREEN, 1.5 * u)
+		_draw_outlined_string(font, Vector2(40 * u, sz.y - 84 * u), Weapons.MODE_LABELS[scene.weapon_mode],
+			HORIZONTAL_ALIGNMENT_LEFT, fs, GREEN, 1.5 * u)
 		if in_range:
-			draw_string(font, Vector2(40 * u, sz.y - 56 * u), "IN RNG", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, AMBER)
+			_draw_outlined_string(font, Vector2(40 * u, sz.y - 56 * u), "IN RNG", HORIZONTAL_ALIGNMENT_LEFT, fs, AMBER, 1.5 * u)
 
 	# Centre warnings (manual p. 59-60).
 	var fuel = p.get("fuel")
@@ -350,7 +396,8 @@ func _draw() -> void:
 		_text(font, "PULL UP", c + Vector2(0, 140 * u), fs * 1.8, Color(1, 0.3, 0.2))
 	# Radar MFD (the original air-to-air radar, manual p. 62-64: forward
 	# 180° sweep; different icons for friendly and enemy blips).
-	_radar(font, c, sz, u, fs)
+	if _should_draw_screen_radar(in_framebuffer):
+		_radar(font, c, sz, u, fs)
 	if _msg_time > 0.0:
 		_text(font, _msg, Vector2(c.x, sz.y - 120 * u), fs, AMBER)
 
@@ -392,7 +439,7 @@ func _text(font: Font, s: String, at: Vector2, fs: float, col: Color) -> void:
 	if hide_text:
 		return
 	var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs)).x
-	draw_string(font, at - Vector2(w * 0.5, 0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs), col)
+	_draw_outlined_string(font, at - Vector2(w * 0.5, 0), s, HORIZONTAL_ALIGNMENT_LEFT, int(fs), col, fs * 0.1)
 
 
 ## Right-aligned label (upper-right corner indicators, left tape tick numbers).
@@ -400,10 +447,109 @@ func _right(font: Font, s: String, at: Vector2, fs: float, col: Color) -> void:
 	if hide_text:
 		return
 	var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs)).x
-	draw_string(font, at - Vector2(w, 0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs), col)
+	_draw_outlined_string(font, at - Vector2(w, 0), s, HORIZONTAL_ALIGNMENT_LEFT, int(fs), col, fs * 0.1)
 
 
-## Air-to-air / RAW radar MFD, centre-bottom like the original cockpit MFD:
+## All HUD text goes through here: 4-way black outline keeps green legible on
+## bright terrain and against the photo cockpit shell.
+func _draw_outlined_string(font: Font, at: Vector2, text: String, align: int, fs: int, color: Color, outline_width: float) -> void:
+	var width_scale: float = COCKPIT_OUTLINE_SCALE if _cockpit_framebuffer else 1.0
+	var outline: float = maxf(1.0, outline_width * width_scale)
+	for offset in [Vector2(-outline, 0.0), Vector2(outline, 0.0), Vector2(0.0, -outline), Vector2(0.0, outline)]:
+		draw_string(font, at + offset, text, align, -1, fs, BLACK_OUTLINE)
+	draw_string(font, at, text, align, -1, fs, color)
+
+
+## Stores line under the HUD: only the weapon selected in the armament screen
+## (with its remaining rounds), or - when nothing specific is selected - the
+## carried weapons of the current mode. Empty stores are never listed.
+static func arms_text(missiles: Dictionary, mode: String, selected: String) -> String:
+	var out: Array = []
+	if selected != "" and int(missiles.get(selected, 0)) > 0:
+		out.append("%s %d" % [WEAPONS.label(selected), int(missiles[selected])])
+	else:
+		for name in missiles:
+			if int(missiles[name]) > 0 and WEAPONS.mode_of(name) == mode:
+				out.append("%s %d" % [WEAPONS.label(name), int(missiles[name])])
+	return " ".join(out) if out.size() > 0 else "EMPTY"
+
+
+func _readout_rects(screen_size: Vector2) -> Dictionary:
+	var scale := screen_size.y / 1080.0
+	var center := screen_size * 0.5
+	var width := 160.0 * scale
+	var height := 48.0 * scale
+	var speed_x := center.x - 360.0 * scale
+	var altitude_x := center.x + 360.0 * scale
+	return {
+		"kts": Rect2(Vector2(speed_x - width - 18.0 * scale, center.y - height * 0.5), Vector2(width, height)),
+		"alt": Rect2(Vector2(altitude_x + 18.0 * scale, center.y - height * 0.5), Vector2(width, height))
+	}
+
+
+func _readout_values(kts: float, altitude_ft: float) -> Dictionary:
+	return {
+		"kts": "KTS %03d" % int(roundf(kts)),
+		"alt": "ALT %05d" % int(roundf(altitude_ft))
+	}
+
+
+func _font_size(view_height: float, cockpit_framebuffer: bool) -> int:
+	var scale := view_height / 1080.0
+	if cockpit_framebuffer:
+		scale *= COCKPIT_FONT_SCALE
+	return int(20.0 * scale)
+
+
+func _should_draw_screen_radar(in_framebuffer: bool) -> bool:
+	return not in_framebuffer
+
+
+func _readout_box(font: Font, rect: Rect2, text: String, fs: float, scale: float) -> void:
+	draw_rect(rect, Color(0.0, 0.0, 0.0, 0.88), true)
+	draw_rect(rect, BLACK_OUTLINE, false, 4.0 * scale)
+	draw_rect(rect.grow(-3.0 * scale), GREEN, false, 1.5 * scale)
+	var baseline: Vector2 = rect.position + Vector2(rect.size.x * 0.5, rect.size.y * 0.68)
+	_draw_outlined_string(font, baseline, text, HORIZONTAL_ALIGNMENT_CENTER, int(fs), AMBER, 2.0 * scale)
+
+
+## Bomb-aiming telemetry box in the upper-left corner. During a run it shows
+## the live CCIP impact point; after release it keeps the last target picture
+## (drop solution) visible until the bomb lands, then fades. Upper-left keeps
+## the centre of the HUD clear (manual layout requirement).
+func _bomb_preview(font: Font, u: float, fs: float, impact_pos: Vector3, target_pos, tracking: bool) -> void:
+	var box_pos := Vector2(40.0 * u, 40.0 * u)
+	var box_size := Vector2(190.0 * u, 168.0 * u)
+	# Panel
+	draw_rect(Rect2(box_pos, box_size), Color(0.03, 0.08, 0.03, 0.82), true)
+	draw_rect(Rect2(box_pos, box_size), Color(AMBER, 0.9), false, 2.0 * u)
+	_draw_outlined_string(font, box_pos + Vector2(8 * u, 14 * u), "BOMB CCIP",
+		HORIZONTAL_ALIGNMENT_LEFT, int(fs * 0.6), GREEN, 1.0 * u)
+	# Crosshair fixed at panel centre = impact/aiming point
+	var centre := box_pos + Vector2(box_size.x * 0.5, box_size.y * 0.55)
+	var sz := 8.0 * u
+	draw_arc(centre, 12.0 * u, 0.0, TAU, 16, AMBER, 1.5 * u)
+	draw_line(centre - Vector2(sz, 0), centre + Vector2(sz, 0), AMBER, 1.5 * u)
+	draw_line(centre - Vector2(0, sz), centre + Vector2(0, sz), AMBER, 1.5 * u)
+	draw_circle(centre, 2.0 * u, AMBER)
+	# Target relative to the impact point: offset in metres mapped into the box.
+	if target_pos != null:
+		var rel := Vector2(target_pos.x - impact_pos.x, target_pos.z - impact_pos.z)
+		var tpos: Vector2 = centre + rel / 20.0   # 20 m per pixel
+		tpos.x = clampf(tpos.x, box_pos.x + 8 * u, box_pos.x + box_size.x - 8 * u)
+		tpos.y = clampf(tpos.y, box_pos.y + 24 * u, box_pos.y + box_size.y - 8 * u)
+		draw_rect(Rect2(tpos - Vector2(5 * u, 5 * u), Vector2(10 * u, 10 * u)), RED, false, 1.5 * u)
+		draw_line(tpos - Vector2(3 * u, 3 * u), tpos + Vector2(3 * u, 3 * u), RED, 1.0 * u)
+	# Status line
+	var status := "DROP SOLUTION"
+	if tracking:
+		var elapsed := Time.get_ticks_msec() / 1000.0 - _bomb_release_time
+		status = "TRACKING %.1f s" % elapsed
+	_draw_outlined_string(font, box_pos + Vector2(8 * u, box_size.y - 12 * u), status,
+		HORIZONTAL_ALIGNMENT_LEFT, int(fs * 0.55), GREEN, 1.0 * u)
+
+
+## Air-to-air / RAW radar MFD, right-bottom in the screen HUD:
 ## forward-looking 180° sector, 20 km ring, blips up to the range.
 ## Icons (manual): enemy = square, friendly = triangle, ground radar emitter =
 ## small circle. Also blinking: missiles aimed at the player.

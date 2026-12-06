@@ -1,10 +1,10 @@
 """Probe TOPTTST1.EXE in the emulator: does it draw to VGA during start-up?
 
 Run with SC_EXE=TOPTTST1.EXE and SC_GAME_DIR set. Reports the code addresses
-that write to the VGA plane and the first files it opens, so the cut-scene
-trace hooks can be rebased without guessing.
+that write to the VGA plane so the cut-scene trace hooks can be rebased, plus
+the DOS file-open requests and their resolved targets.
 """
-import os, struct, sys, collections
+import os, sys, collections
 sys.path.insert(0, os.path.dirname(__file__))
 from emu import *
 
@@ -17,14 +17,16 @@ def on_write(uc, access, address, size, value, _):
         writes[uc.reg_read(UC_X86_REG_EIP)] += 1
 
 
-def on_code(uc, addr, size, _):
-    pass
+def on_log(message):
+    if message.startswith('open '):
+        opens.append(message)
+    elif 'rror' in message or 'unhandled' in message:
+        print('EMU:', message)
 
 
 def main():
-    e = Emu(log=lambda s: print('EMU:', s) if ('rror' in s or 'unhandled' in s) else None)
+    e = Emu(log=on_log)
     e.uc.hook_add(UC_HOOK_MEM_WRITE, on_write, begin=0xA0000, end=0xBFFFF)
-    # Track the first DOS opens by hooking INT 21h through the existing BIOS trap.
     print('EXE', EXE)
     try:
         e.run(int(sys.argv[1]) if len(sys.argv) > 1 else 4000)
@@ -44,6 +46,9 @@ def main():
     print('ticks', e.ticks, 'vga writes', sum(writes.values()))
     print('top write sites', [(hex(k), v) for k, v in writes.most_common(12)])
     print('palette nonzero', sum(1 for v in e.palette if v))
+    print('DOS opens', len(opens))
+    for event in opens:
+        print(' ', event)
 
 
 if __name__ == '__main__':

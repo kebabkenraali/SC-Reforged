@@ -54,7 +54,8 @@ real enemy data.
 
 ### Phase B — Virtual vertical slice: fly a mission (DONE, hardening)
 The first flyable loop: F-16 takes off, navpoints, enemies, objectives,
-landing → mission end. This is now the active milestone.
+landing → mission end. M1 has been reached; broader mission and campaign
+acceptance remains tracked in `SUUNNITELMA.md`.
 
 - Flight scene: `scripts/game/flight_scene.gd`
 - Fly-by-wire flight model: `scripts/game/aircraft.gd`
@@ -63,7 +64,7 @@ landing → mission end. This is now the active milestone.
 - Mission VM (PROG opcodes): `scripts/game/mission_vm.gd` + host in
   `flight_scene.gd` (vm_* callbacks)
 
-**Milestone M1 = "First mission end-to-end"** (the current build target):
+**Milestone M1 = "First mission end-to-end"** (acceptance criteria):
 1. Countersign: the player starts at Strike Base (or jumps: `--spawn_area=1`)
 2. Fly the route: waypoints trigger scene blocks + radio texts
 3. Air combat: missiles hit (decoys only mislead on final km), cannon
@@ -72,17 +73,11 @@ landing → mission end. This is now the active milestone.
    success/failed summary with stats (shots, kills, landing quality)
 5. Everything survives flight: terrain pull-up, no crash into hillside
 
-**Milestone M1 status (16.11.2026): REGRESSED.** Three full MISN-1A autopilot
-runs on 16.11. all ended "Aircraft lost" about 600 m short of the threshold
-(unit tests and the `--approach` landing pass). See `SUUNNITELMA.md`, phase 1.
-The text below describes the state on 8.–11.11.2026, when M1 was reached.
-
-**Milestone M1 status (8.11.2026): REACHED.**
-Full end-to-end test (`m1_fullG`, MISN-1A Mauritania 1, `--autopilot`):
-takeoff -> waypoint route (all 4 reached) -> 3/3 MiG-21 kills -> escort
-landed -> autopilot-landing at home base -> debrief
-`result=success — Landed at base`, hull 100 %, wingman alive, flight 15:59.
-No script errors. Enablers fixed on the way:
+**Milestone M1 status (verified 17.11.2026): REACHED.**
+`Aja_Testit.ps1 -Taydet 5` completed five full MISN-1A flights with
+`result=success`, hull 100 %, both wingmen alive and no script errors. The
+first end-to-end success was recorded on 8.11.2026; the 16.11. regression was
+fixed before this accepted run. Enablers fixed on the way:
 - escort targets (the mission's `a8` queue from a player-side block) are
   classified as allies even when their side byte reads enemy — the C-130
   was being chased as a FOE before (Egypt/California AWACS escorts keep
@@ -97,7 +92,7 @@ No script errors. Enablers fixed on the way:
   idle chatter; scene entries get a flyby camera cut and a radio note;
   off-screen FOE arrows on the HUD bezel.
 
-**Open items for M1** (status after m1_fullG):
+**Post-M1 follow-up items** (do not change the accepted M1 status):
 - [x] landing autopilot: line up dead-centre on the runway, flare, stop in
       the strip. VERIFIED twice: `landtestAK` (--approach) and `m1_fullG`
       (full mission).
@@ -181,15 +176,21 @@ at SPOT (a2) verified in a live run.
 ### Phase F — Presentation (PARTLY DONE)
 - PBR lighting, atmosphere, ACES, bloom, FSR: `flight_scene._build_environment`
 - Original pixel-art textures (default) or procedural, settings toggle
-- Free 3D drop-ins (CC0 .glb) for demo-mode/no-data fallback:
-  `scripts/game/external_models.gd` + `game/models/` (documented in
-  `game/models/README.md` — **rights**: CC0 sources only for shipping assets)
-- Cockpit 2D assets (COCKPITS/*.PAK) — **NOT STARTED** (needs a cockpit PAK
-  reader; see Phase G)
+- External `.glb` model override code remains available for private local tests;
+  `game/models/` is ignored and excluded from every distribution build. Archived
+  models, including CC BY-NC-SA `F16DES.glb`, are not shipped; see the rights
+  and local-use rules in `arkisto/nykyaikaiset_mallit/README.md`.
+- Original-data cockpit models, the rebuilt F-16 photo/3D cockpits and live
+  cockpit instruments are implemented; see `docs/VIRTUAL_COCKPIT.md`.
+- Converting `COCKPITS/*.PAK` assets into the separate original 2D cockpit
+  presentation is not started (see Phase G).
 
 ### Phase G — Remaining original features (BACKLOG)
-- Cockpit models `*-CKPT.IFF`, `COCKPITS/*.PAK` offline renders → 2D HUD
-- Instruments (radar MFD, RAW scope) drawn from original behavior
+- Original `COCKPITS/*.PAK` extraction/offline renders for the 2D cockpit
+  presentation; this is separate from the implemented original-data 3D pits,
+  rebuilt F-16 cockpits and working instruments.
+- Further instrument-fidelity work where behavior is not yet reproduced; the
+  live radar/navigation MFDs and core cockpit instruments are already present.
 - Wingman Commands / radio orders, kill board (`13`), weapon catalog (`17`),
   ledger (`19`), mission text effects (`18`, `1a`, `1b`, `1d`, `22`, `24`, `26`)
 - Aircraft loadout purchases between missions (the original "shopping" flow)
@@ -198,8 +199,9 @@ at SPOT (a2) verified in a live run.
 
 ### Phase H — Release engineering (PARTLY DONE)
 - Demo build (`tools/make_demo.py`): standalone folder with `--demo` mode
-- Rights: no original content bundled, `game/models/README.md` documents
-  every drop-in's licence, credit line requirements honored
+- Rights: no original content bundled; archived models are local-only, and
+  `game/models/` is excluded by both `Rakenna_Buildit.ps1` and
+  `tools/make_demo.py`. CC BY-NC-SA `F16DES.glb` is not shipped.
 - Tests: `game/tests/*.gd` headless suite (runs with the provided Godot)
 
 ---
@@ -221,7 +223,9 @@ at SPOT (a2) verified in a live run.
 | Cannons / missiles / bombs (WDAT) | OBJT | `weapons.gd`, `missile.gd`, `bomb.gd` | DONE |
 | AAA / SAM systems | SWPN `DATA` | `_setup_air_defences()` | DONE |
 | Ground objectives + destroyed models | DAMG OBJT | `ground_object.gd` | DONE |
-| HUD (vector, original symbols) | cockpit draws | `hud.gd` + manual cross-check | DONE (2D cockpit pending) |
+| HUD (vector, original symbols) | cockpit draws | `hud.gd` + manual cross-check | DONE (3D cockpits/instruments implemented; separate `COCKPITS/*.PAK` 2D presentation pending) |
+| Bomb aiming preview (QoL addition) | — | `hud.gd:_bomb_preview()` | ADDED (upper-left CCIP telemetry box; retained target picture after release until impact) |
+| ARTP cockpit geometry (experimental) | FORM:CKPT ARTP chunk | `artp_decoder.gd` + `artp_decoder_test.gd` | EXPERIMENTAL: real ARTP layout is fixed-point tables, not plain vertex/triangle; safely returns []; verified cockpit still uses `realspace_model.gd` FORM:REAL path |
 | Landing sequence + ILS | RNWY APPR | `_autopilot_land()`, `landing_info()` | DONE (M1 "success" verified 8.11.2026; fast-forward on F2 when >25 km; go-around pattern) |
 | Waypoint autopilot + nav | route blocks (a5/a6/ab) | `_autopilot_waypoint()`, `_update_nav()` | DONE (area-radius reach, lead turn, route-complete handover) |
 | Cockpit radio traffic | mission radio msgs (ab) | `Sfx.radio_blip()` + `_radio_chatter()` | DONE (squak under every message + idle chatter 22-45 s) |

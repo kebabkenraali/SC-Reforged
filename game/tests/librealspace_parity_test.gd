@@ -1,4 +1,5 @@
-## Cross-check against libRealSpace (tools/librealspace, commit 529fdc3):
+## Cross-check against libRealSpace (tools/librealspace, master 2690b2b;
+## the f16Layout values are unchanged since 529fdc3 and vr_build_020):
 ##  - cockpit instrument quad centres from SCJetVirtualCockpit::f16Layout()
 ##  - mission PROG opcodes from SCenums.h prog_op
 ##  - exit-code / success handling from SCMission + mission_vm.gd
@@ -46,11 +47,11 @@ func _initialize() -> void:
 		"comm": Vector3(6.10, -1.025, 0.0),
 	}
 	for key in expected:
-		if not Instruments.LAYOUT.has(key):
+		if not Instruments.LAYOUT_BASE.has(key):
 			print("FAIL missing instrument ", key)
 			failures += 1
-		elif Instruments.LAYOUT[key].distance_to(expected[key]) > 0.02:
-			print("FAIL instrument ", key, " = ", Instruments.LAYOUT[key], " expected ", expected[key])
+		elif Instruments.LAYOUT_BASE[key].distance_to(expected[key]) > 0.02:
+			print("FAIL instrument ", key, " = ", Instruments.LAYOUT_BASE[key], " expected ", expected[key])
 			failures += 1
 
 	# 2) Mission PROG opcodes from the original missions are ones libRealSpace

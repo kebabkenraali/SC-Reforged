@@ -13,7 +13,9 @@ var _orbit_dist := 40.0
 var _smoothed := Transform3D.IDENTITY
 var _first := true
 var cockpit_model: MeshInstance3D = null
+var cockpit_shell: Node3D = null
 var cockpit_instruments: Node3D = null   # live gauges inside the pit
+var sbs_mode := false
 # Procedural pilot silhouette below the pit (flight_scene builds the legs).
 var pilot_node: Node3D = null
 var vr_active := false           # OpenXR interface is initialized
@@ -34,16 +36,18 @@ var _land_thr := Vector3.ZERO
 var _land_dir := Vector3.FORWARD
 var _land_ground_y := 0.0
 const LAND_FOLLOW_S := 3.0
-# Cockpit mouse look: drag the mouse to swing the view, left click returns
-# to the default seat direction. Degrees, clamped.
+# Cockpit mouse look: drag the mouse to swing the view; a plain click resets
+# the seat direction while releasing a drag preserves it. Degrees, clamped.
 var _pit_aim := Vector2(0.0, 0.0)
 var _pit_aim_sm := Vector2(0.0, 0.0)
 var _pit_dragged := false
+var _pit_mouse_press_active := false
 var _pit_mouse_move := Vector2.ZERO   # accumulated mouse movement per frame
 const PIT_AIM_MAX := 30.0     # degrees from the default view
 const PIT_AIM_SPEED := 0.06   # degrees of smoothing per frame
 const PIT_COCKPIT_OFFSET := Vector3(0.0, 0.9, -3.2)  # closer to the seat
 const PIT_COCKPIT_PITCH_DEG := -1.0   # default near-level view (canopy + HUD, panel low)
+const PILOT_LEGS_LOOK_DOWN_DEG := -12.0
 
 
 var xr_origin: XROrigin3D = null
@@ -90,6 +94,7 @@ func cycle() -> void:
 	_pit_aim = Vector2(0.0, 0.0)
 	_pit_aim_sm = Vector2(0.0, 0.0)
 	_pit_dragged = false
+	_pit_mouse_press_active = false
 
 
 ## A cinematic flyby pass (about 3 s): the camera sweeps past the aircraft
@@ -115,10 +120,13 @@ func _flyby(dt: float) -> void:
 	var b := tx.basis.orthonormalized()
 	# A dramatic sweep: start ahead-left of the nose, cross over the aircraft
 	# and settle behind the tail (the original's pass at the waypoint).
-	var side: float = lerpf(-1.0, 1.0, k)
-	var pos: Vector3 = tx.origin + b * Vector3(side * 70.0, lerpf(6.0, 22.0, k), lerpf(40.0, -18.0, k))
+	# Stay on the left side of the aircraft: crossing straight over the top
+	# makes looking_at() roll 180 degrees and reads as a spin.
+	var side: float = lerpf(-1.0, -0.28, k)
+	var pos: Vector3 = tx.origin + b * Vector3(side * 70.0, lerpf(6.0, 15.0, k), lerpf(40.0, -18.0, k))
 	var look: Vector3 = tx.origin + b * Vector3(0.0, 0.0, 6.0)
-	_set_cam(Transform3D(Basis.looking_at(look - pos, Vector3.UP), pos))
+	var up: Vector3 = (b * Vector3.UP).lerp(Vector3.UP, k).normalized()
+	_set_cam(Transform3D(Basis.looking_at(look - pos, up), pos))
 	if _flyby_t >= _flyby_len:
 		mode = _flyby_prev
 		_flyby_t = -1.0
@@ -142,18 +150,12 @@ func _jump(dt: float) -> void:
 	var b := tx.basis.orthonormalized()
 	var pos: Vector3
 	var look: Vector3
-	if k < 0.6:
-		# Ahead-left of the nose, dropping toward the wing as the aircraft
-		# sweeps past the camera.
-		var s := smoothstep(0.0, 1.0, k / 0.6)
-		pos = tx.origin + b * Vector3(lerpf(-95.0, -16.0, s), lerpf(15.0, 3.0, s), lerpf(95.0, -8.0, s))
-		look = tx.origin + b * Vector3(lerpf(0.0, -26.0, s), 1.0, lerpf(0.0, -20.0, s))
-	else:
-		# Pull up behind the tail into the normal trailing view.
-		var s := smoothstep(0.0, 1.0, (k - 0.6) / 0.4)
-		pos = tx.origin + b * Vector3(lerpf(-16.0, 0.0, s), lerpf(3.0, 7.0, s), lerpf(-8.0, 26.0, s))
-		look = tx.origin - b.z * lerpf(20.0, 60.0, s)
-	var up := (b * Vector3.UP).lerp(Vector3.UP, smoothstep(0.0, 1.0, k)).normalized()
+	# One continuous path: the old two-phase version snapped the look target
+	# at k=0.6 (b*(-26,1,-20) -> -b.z*20) and the camera spun on the cut.
+	var s := smoothstep(0.0, 1.0, k)
+	pos = tx.origin + b * Vector3(lerpf(-95.0, 0.0, s), lerpf(15.0, 7.0, s), lerpf(95.0, 26.0, s))
+	look = tx.origin - b.z * lerpf(0.0, 60.0, s)
+	var up := (b * Vector3.UP).lerp(Vector3.UP, s).normalized()
 	_set_cam(Transform3D(Basis.looking_at(look - pos, up), pos))
 	camera.fov = lerpf(fov, fov * 0.82, sin(k * PI))
 	if _jump_t >= _jump_len:
@@ -264,20 +266,36 @@ func _cockpit_mouse_look(dt: float) -> void:
 	var d: Vector2 = _pit_mouse_move
 	_pit_mouse_move = Vector2.ZERO
 	if pressed:
+		_pit_mouse_press_active = true
 		if d.length() > 0.02:
-			var speed: float = float(Settings.get_value("controls", "mouse_sensitivity"))
-			_pit_aim.x -= d.x * 0.20 * speed
-			_pit_aim.y += d.y * 0.20 * speed
+			_apply_cockpit_mouse_delta(d)
 			_pit_dragged = true
-	else:
+	elif _pit_mouse_press_active:
 		# Left click (no real drag) returns the view to the default seat.
 		if not _pit_dragged:
 			_pit_aim = Vector2(0.0, 0.0)
+		_pit_mouse_press_active = false
 		_pit_dragged = false
 	_pit_aim.x = clampf(_pit_aim.x, -PIT_AIM_MAX, PIT_AIM_MAX)
 	_pit_aim.y = clampf(_pit_aim.y, -PIT_AIM_MAX, PIT_AIM_MAX)
 	_pit_aim_sm.x = move_toward(_pit_aim_sm.x, _pit_aim.x, PIT_AIM_SPEED)
 	_pit_aim_sm.y = move_toward(_pit_aim_sm.y, _pit_aim.y, PIT_AIM_SPEED)
+
+
+func _apply_cockpit_mouse_delta(delta: Vector2) -> void:
+	var speed: float = float(Settings.get_value("controls", "mouse_sensitivity"))
+	_pit_aim.x -= delta.x * 0.20 * speed
+	_pit_aim.y -= delta.y * 0.20 * speed
+	_pit_aim.x = clampf(_pit_aim.x, -PIT_AIM_MAX, PIT_AIM_MAX)
+	_pit_aim.y = clampf(_pit_aim.y, -PIT_AIM_MAX, PIT_AIM_MAX)
+
+
+func _is_looking_down() -> bool:
+	if vr_active and xr_camera != null:
+		var forward: Vector3 = -xr_camera.global_transform.basis.z.normalized()
+		var aircraft_up: Vector3 = target.global_transform.basis.y.normalized()
+		return forward.dot(aircraft_up) < -sin(deg_to_rad(absf(PILOT_LEGS_LOOK_DOWN_DEG)))
+	return _pit_aim_sm.y + PIT_COCKPIT_PITCH_DEG <= PILOT_LEGS_LOOK_DOWN_DEG
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -310,23 +328,35 @@ func _process(dt: float) -> void:
 	if cockpit_model != null:
 		# "No cockpit" keeps the seat camera but drops the pit mesh and legs.
 		cockpit_model.visible = in_seat and mode == Mode.COCKPIT and not cutaway and target.alive
+	if cockpit_shell != null:
+		cockpit_shell.visible = in_seat and mode == Mode.COCKPIT and not cutaway and target.alive
 	if pilot_node != null:
-		pilot_node.visible = in_seat and mode == Mode.COCKPIT and not cutaway and target.alive
+		pilot_node.visible = in_seat and mode == Mode.COCKPIT and not cutaway and target.alive \
+			and _is_looking_down()
 	if cockpit_instruments != null:
-		# The gauges are the HUD in VR; keep them in both seat views, even
-		# when the pit mesh itself is hidden ("No cockpit").
-		cockpit_instruments.visible = in_seat and not cutaway and target.alive
+		# Keep the original panel in cockpit view; the clean seat view gets a
+		# lower floating instrument cluster without the cockpit shell.
+		var cockpit_view: bool = mode == Mode.COCKPIT and not cutaway and target.alive
+		var clean_view: bool = mode == Mode.CLEAN and not cutaway and target.alive
+		if cockpit_instruments.has_method("set_camera_view"):
+			cockpit_instruments.set_camera_view(cockpit_view, clean_view)
+		var hud_glass = cockpit_instruments.get("hud_quad")
+		if hud_glass is MeshInstance3D:
+			# In XR the HUD is rendered by the composition layer; avoid a second
+			# aircraft-mounted copy over the same flight symbology.
+			hud_glass.visible = in_seat and (not vr_active or sbs_mode) and not cutaway and target.alive
 		# Above the seat's tail: the legs hang down and read in front of the
 		# flat pit silhouette.
 		var mi: Node3D = target.get("model_instance")
 		if mi != null and mi.mesh != null:
 			var bb: AABB = mi.mesh.get_aabb()
 			var seat := Vector3(bb.position.x + bb.size.x * 0.5,
-				bb.position.y + bb.size.y * 0.42,
-				bb.position.z + bb.size.z * 0.62)
-			var t := mi.global_transform
-			t.origin = seat + Vector3(0.0, 0.3, 0.9)
-			pilot_node.global_transform = t
+				bb.position.y + bb.size.y * 0.54,
+				bb.position.z + bb.size.z * 0.48)
+			var seat_world: Vector3 = mi.global_transform * seat
+			var cockpit_basis: Basis = tx.basis.orthonormalized()
+			pilot_node.global_transform = Transform3D(cockpit_basis,
+				seat_world + cockpit_basis * Vector3(0.0, -0.8, -2.0))
 	if in_seat and not vr_active:
 		_cockpit_mouse_look(dt)
 	if _cine_t >= 0.0:

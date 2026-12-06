@@ -42,12 +42,14 @@ var purchases := 0              # +0x283, catalog orders, charged on the next fl
 var plane_costs := 0            # +0x287, replacement cost of the last flight's losses
 var planes_lost := 0            # +0x3d4, whole campaign
 var planes_lost_last := 0       # +0xea, last flight (effect 24)
+var mechanic_field := 0         # +0xf8, 2 = mechanic scolds the player
 var score := 0                  # +0x3dc
 var weapons := [0, 0, 0, 0, 0, 0, 0, 0, 0]   # stock of WEAPONS (+0x261)
 var pilots := []                # 8 x [air kills, ground kills, status]; 0 = the player
 var stat := [0, 0, 0, 0]        # mission registers 2..5 of the last flight (conditions 25, 27-29)
 var player_scored := false      # +0xed: the player got kills (effect 1a)
 var game_over := 0              # 0xfe too many planes lost, 0xff out of money
+var fresh_campaign := true      # only a new campaign may use the starter loadout fallback
 var names := {"N": "Jack", "S": "Reed", "C": "Blade"}
 var host                        # base screen: play_conversation / play_cutscene / fly_mission
 var busy := false
@@ -136,6 +138,7 @@ func start_new(is_tactical := false) -> void:
 	flags.clear()
 	screen = -1
 	results.clear()
+	fresh_campaign = true
 	_reset_economy()
 	if not is_tactical:
 		print("CAMPAIGN: playing MID1")
@@ -213,8 +216,11 @@ func apply_report(r) -> int:
 		r = {"ok": bool(r), "regs": {0: 1 if r else 0}}
 	if r.get("aborted", false):
 		return 0
+	fresh_campaign = false
 	var regs: Dictionary = r.get("regs", {})
 	planes_lost_last = int(r.get("jets_lost", 0))
+	# misn2op +0xF8: 2 selects the scolding conversation, 1 the praise one.
+	mechanic_field = int(r.get("mechanic_field", 0))
 	planes_lost += planes_lost_last
 	plane_costs = planes_lost_last * PLANE_COST
 	stat = [int(regs.get(2, 0)), int(regs.get(3, 0)), int(regs.get(4, 0)), int(regs.get(5, 0))]
@@ -226,6 +232,23 @@ func apply_report(r) -> int:
 	pilots[0][0] += ka
 	pilots[0][1] += kg
 	player_scored = ka > 0 or kg > 0
+	# misn2op WPNS: the remaining stores replace the campaign stock 1:1.
+	if r.has("weapons") and r.weapons is Dictionary:
+		for i in WEAPONS.size():
+			if weapons.size() <= i:
+				weapons.append(0)
+			weapons[i] = int(r.weapons.get(WEAPONS[i], weapons[i]))
+	# DIED contains pilot-ledger indices, not a count: mark only those pilots.
+	var died = r.get("wingmen_lost", [])
+	if died is Array:
+		var recorded := {}
+		for pilot_index in died:
+			if typeof(pilot_index) != TYPE_INT or pilot_index <= 0 or pilot_index >= pilots.size() \
+					or recorded.has(pilot_index):
+				continue
+			pilots[pilot_index][2] = 2
+			recorded[pilot_index] = true
+	score += int(r.get("score", 0))
 	# Success is the mission script's register 0 (MISN-1A: flag 12,
 	# "Mission accomplished"); without registers the flight's own verdict.
 	var ok: bool = int(regs.get(0, 0)) != 0 if regs.has(0) else bool(r.get("ok", false))
@@ -414,9 +437,16 @@ func run(effects: Array) -> void:
 					busy = false
 					await enter_stage(target)
 					return
-			0x10, 0x11:
+			0x10:
 				save()
 				message.emit("Progress is saved automatically.")
+			0x11:
+				# Original op 11 restores the save (it was wrongly treated as
+				# another save in the early remake).
+				if load_saved():
+					if host.has_method("show_office_screen"):
+						host.show_office_screen("hangar")
+					message.emit("Progress restored.")
 			0x03:
 				mission = arg
 				_pending_fly = true
@@ -425,8 +455,26 @@ func run(effects: Array) -> void:
 			0x18:
 				if host.has_method("play_music"):
 					host.play_music(arg)
+			0x2b:
+				# WEAPON_LOADOUT_ALT (TOGameflow::opWeaponLoadoutAlt): the F-22
+				# loadout screen also gates the flight, like effect 16 in the
+				# base campaign. The argument selects the alternate loadout.
+				if host.has_method("choose_loadout"):
+					if await host.choose_loadout(mission):
+						_pending_fly = true
+			0x26:
+				# Sound-module setup at stage start. The original selects one
+				# of the GAMEFLOW.ADL modules (1..3 by location). Route it
+				# through the same host music call as effect 18.
+				if host.has_method("play_music"):
+					host.play_music(arg)
 			0x12:
-				await host.play_transport(arg)
+				# Tactical Operations reuses 12 n to select the mission; in the
+				# base campaign it is the transport animation (TOGameflow.cpp).
+				if tactical and arg >= 0:
+					mission = arg
+				else:
+					await host.play_transport(arg)
 			0x13:
 				await _office_screen("kills", "Kill board: you have %d air / %d ground kills." % [pilots[0][0], pilots[0][1]])
 			0x17:
@@ -455,11 +503,14 @@ func run(effects: Array) -> void:
 			0x22:
 				apply_change(arg)
 			0x24:
-				# A plane was lost on the last flight: music 8 and the loss talk.
+				# A plane was lost on the last flight: music 8 and the mechanic's
+				# talk. Original: conversation 252 (one lost) or 253 (two or more,
+				# misn2op +0xf8 == 2). 1:1 needs both branches, not just 252.
 				if planes_lost_last != 0:
 					if host.has_method("play_music"):
 						host.play_music(8)
-					var r2 = await host.play_conversation(0xfc)
+					var loss_talk: int = 0xfd if mechanic_field == 2 else 0xfc
+					var r2 = await host.play_conversation(loss_talk)
 					if r2 is Dictionary:
 						answer = r2.get("accepted", true)
 	busy = false
@@ -469,6 +520,7 @@ func run(effects: Array) -> void:
 		# back with misn2op.iff: then the stage named by 0d starts, whatever
 		# the result (stage 1 reads it with "20 0" -> flag 72).
 		charge_flight()
+		fresh_campaign = false
 		var r = await host.fly_mission(mission)
 		if r == null:
 			cash += overhead
@@ -533,7 +585,7 @@ func save() -> void:
 	var res := {}
 	for k in results:
 		res[str(k)] = results[k]
-	f.store_string(JSON.stringify({"tactical": tactical,
+	f.store_string(JSON.stringify({"tactical": tactical, "fresh_campaign": fresh_campaign,
 		"stage": stage, "screen": screen, "flags": fl,
 		"mission": mission, "wingman": wingman, "names": names, "results": res,
 		"economy": {"cash": cash, "overhead": overhead, "purchases": purchases,
@@ -553,6 +605,7 @@ func load_saved() -> bool:
 	if not d is Dictionary:
 		return false
 	tactical = bool(d.get("tactical", false))
+	fresh_campaign = bool(d.get("fresh_campaign", false))
 	Art.set_active("tactical" if tactical else "base")
 	stage = int(d.get("stage", 0))
 	screen = int(d.get("screen", -1))

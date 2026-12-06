@@ -7,6 +7,7 @@
 extends Node3D
 
 const GREEN := Color(0.35, 1.0, 0.45)
+const Bomb = preload("res://scripts/game/bomb.gd")
 const TRACK_SIZE := Vector2i(480, 270)
 const EVENT_SIZE := Vector2i(640, 128)
 const S_FORWARD := 3.5
@@ -26,6 +27,7 @@ var impact: Marker3D = null        # bomb's predicted impact point
 var track_timer: float = 0.0
 var track_title: String = ""
 var track_label: Label = null
+var ccrp_overlay: Control = null
 
 var event_vp: SubViewport = null
 var event_label: Label = null
@@ -58,6 +60,12 @@ func setup(host_scene, eye_local: Vector3, aircraft: Node3D, arcade_mode: bool) 
 	track_label.add_theme_font_size_override("font_size", 22)
 	track_label.modulate = GREEN
 	tui.add_child(track_label)
+	ccrp_overlay = Control.new()
+	ccrp_overlay.set_script(preload("res://scripts/ui/ccrp_overlay.gd"))
+	ccrp_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ccrp_overlay.windows = self
+	ccrp_overlay.host_scene = host_scene
+	track_vp.add_child(ccrp_overlay)
 	track_quad = _quad("TargetTrack", _pos(Vector3(5.9, 0.95, 1.25)), Vector2(2.8, 1.58), track_vp.get_texture())
 
 	# --- event text panel ----------------------------------------------------
@@ -149,7 +157,9 @@ func _process(dt: float) -> void:
 		return
 	var terrain = scene.get("terrain") if scene != null else null
 	if impact != null and is_instance_valid(follow) and follow.has_method("predict_impact") and terrain != null:
-		impact.global_position = follow.predict_impact(terrain)
+		var predicted = Bomb.predict_impact(follow.global_position, follow.velocity, follow.spec.drag, terrain)
+		if predicted != null:
+			impact.global_position = predicted
 	var aim: Vector3
 	if is_instance_valid(look):
 		aim = look.center() if look.has_method("center") else look.global_position
@@ -186,6 +196,7 @@ func _quad(name: String, p: Vector3, sz: Vector2, texture: Texture2D) -> MeshIns
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.no_depth_test = true
 	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mat.render_priority = 127  # MAX is 127; above photo shell, frames and gauges
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)

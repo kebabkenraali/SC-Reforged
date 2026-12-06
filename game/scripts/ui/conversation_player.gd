@@ -18,6 +18,7 @@ const SHOULDERS := 34              # clothes / shoulders
 const WINGMEN := ["Gwen", "Tex", "Lyle", "Janet", "Miguel", "Billy"]
 
 signal finished(result: Dictionary)
+signal visual_step_presented(conversation_index: int, step_index: int, opcode: int)
 
 var campaign
 var conv_index := 0
@@ -40,6 +41,8 @@ var _blink_tex: Texture2D
 var _face_still: Texture2D
 var _anim_t := 0.0
 var _smooth := false
+var _current_visual_step := -1
+var _current_visual_opcode := -1
 
 
 func _ready() -> void:
@@ -108,7 +111,11 @@ func _layer() -> TextureRect:
 
 ## Plays the conversation; resolves with { accepted: bool }.
 func play() -> Dictionary:
-	var entries: Array = Pak.entries(SCData.read("GAMEFLOW/CONV.PAK"))
+	# Tactical Operations ships its own CONV2.PAK; playing the base CONV.PAK
+	# there shows the wrong lines (and hides add-on-only voices).
+	var conv_file := "GAMEFLOW/CONV2.PAK" if Art.active_set == "tactical" \
+		and SCData.has("GAMEFLOW/CONV2.PAK") else "GAMEFLOW/CONV.PAK"
+	var entries: Array = Pak.entries(SCData.read(conv_file))
 	if conv_index < 0 or conv_index >= entries.size():
 		return result
 	var steps: Array = Conv.parse(Shape.unpack(entries[conv_index]))
@@ -123,12 +130,15 @@ func play() -> Dictionary:
 			push_warning("Conversation %d exceeded its step budget - breaking a scripted loop" % conv_index)
 			break
 		var s: Dictionary = steps[i]
+		_current_visual_step = i
+		_current_visual_opcode = int(s.op)
 		i += 1
 		match s.op:
 			0x00:
 				_show_wide(s.bg)
 			0x01:
 				_add_figure(s.name, s.at)
+				await _present_visual_step()
 			0x02:
 				speaker = s.name
 				await _say(speaker, s.voc, s.text)
@@ -147,7 +157,8 @@ func play() -> Dictionary:
 					i = _index_at(steps, s.target)
 			0x0c:
 				i = _index_at(steps, s.target)
-			0x0f:
+			0x0e, 0x0f, 0x11:
+				# 0E = CONV_SELECT_WING (screen/wing), 0F/11 = choose wingman.
 				var pick := await _ask(WINGMEN)
 				if campaign != null:
 					campaign.wingman = WINGMEN[pick]
@@ -232,15 +243,26 @@ func _add_figure(name: String, at: Vector2i) -> void:
 	_window(t)
 	t.stretch_mode = TextureRect.STRETCH_SCALE
 	t.texture_filter = _bg.texture_filter
-	# Composite figure layers like closeup: head(0), hair(1), shoulders(34)
-	# Figures don't have expressions/mouth/blink, just static layers
-	var layers := [0]
-	if 1 < fr.size():
-		layers.append(1)      # hair/forehead
-	if 34 < fr.size():
-		layers.append(34)     # shoulders/clothes
-	t.texture = _tex(_face_image(fr, layers, at, _bg.get_meta("palette")))
+	var pal: PackedColorArray = _figure_palette(name, gf, _bg.get_meta("palette"))
+	# Fit the complete 320 x 200 figure into the original 320 x 128 wide-shot window.
+	t.texture = ImageTexture.create_from_image(_figure_image(fr, at, pal))
 	_figures.add_child(t)
+
+
+func _figure_image(fr: Array, at: Vector2i, pal: PackedColorArray) -> Image:
+	var canvas := Art.new_canvas()
+	for k in [0, HAIR, SHOULDERS]:
+		if k < fr.size():
+			Art.blit(canvas, fr[k], at)
+	return Art.canvas_image(canvas, pal)
+
+
+func _figure_palette(name: String, gf, base: PackedColorArray) -> PackedColorArray:
+	var index: int = gf.figure_pals.get(name, -1)
+	var palettes: Array = Art._entries(Art.archives()["conv"][1])
+	if index < 0 or index >= palettes.size():
+		return base
+	return Shape.apply_palette(base, palettes[index])
 
 
 func _show_closeup(bg: String, name: String, at: Vector2i, mood := 255) -> void:
@@ -307,6 +329,7 @@ func _say(speaker: String, voc: String, text: String) -> void:
 	# Lip-sync must not depend on the recording: a missing/corrupt VOC used to
 	# leave the speaker's head completely still even though the line was shown.
 	_talking = not _mouth_frames.is_empty()
+	await _present_visual_step()
 	# Auto-advance in demo/headless mode (--demo or --auto)
 	var auto_advance := OS.get_cmdline_user_args().has("--demo") or OS.get_cmdline_user_args().has("--auto")
 	var t := 0.0
@@ -331,6 +354,13 @@ func _display_name(n: String) -> String:
 	return names.get(base, base.capitalize())
 
 
+func _present_visual_step() -> void:
+	if visual_step_presented.get_connections().is_empty():
+		return
+	await get_tree().process_frame
+	visual_step_presented.emit(conv_index, _current_visual_step, _current_visual_opcode)
+
+
 func _ask(options: Array) -> int:
 	for c in _choices.get_children():
 		c.queue_free()
@@ -341,6 +371,7 @@ func _ask(options: Array) -> int:
 		b.pressed.connect(func(): picked[0] = k)
 		_choices.add_child(b)
 	_choices.get_child(0).grab_focus()
+	await _present_visual_step()
 	# Auto-answer in demo/headless mode: Yes (0) for yes/no, first wingman for wingman selection
 	var auto_advance := OS.get_cmdline_user_args().has("--demo") or OS.get_cmdline_user_args().has("--auto")
 	if auto_advance:

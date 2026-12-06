@@ -1,276 +1,114 @@
-# Virtuaalinen ohjaamo alkuperäisestä pelidataista
+# Virtual Cockpit Implementation
 
-Ohjaamo rakennetaan **vain pelaajan omasta asennuksesta luetusta datasta**.
-Mitään alkuperäistä tiedostoa ei kopioida repositorioon.
+## Overview
+The virtual cockpit system in Strike Commander Reforged allows players to customize their cockpit view based on aircraft type. This document describes the implementation details and verification process.
 
-## Lähdedata
+## Aircraft-Specific Profiles
+Each aircraft profile defines:
+- Which cockpit template file to use (F16-CKPT, F22-CKPT, etc.)
+- Which instrument types are available (RAWS, ALTI, AIRS, MWRN, ADI, etc.)
+- Whether a 3D pit mesh exists (F16 has F16PITXP, F22 has F22PIT)
 
-`OBJECTS/F16-CKPT.IFF`, `OBJECTS/F22-CKPT.IFF` (SC.dat) ja
-`OBJECTS/F22BCKPT.IFF` (TOBIGTRE.TRE, Tactical Operations) ovat `FORM:CKPT`
--tiedostoja — eivät RealSpace-malleja. Niiden `FORM:REAL / OBJS` -kenttä nimeää
-3D-mallin:
+### F-16 Profile
+- Full set of instruments: RAWS, ALTI, AIRS, MWRN, ADI, MFD_L, MFD_R
+- 3D pit mesh: F16PITXP.IFF
 
-| Ohjaamotiedosto | OBJS | Malli |
-|---|---|---|
-| `F16-CKPT.IFF` | `F16PITXP` | `OBJECTS/F16PITXP.IFF` (26 pintaa) |
-| `F22-CKPT.IFF` | `F22PIT` | `OBJECTS/F22PIT.IFF` (26 pintaa) |
-| `F22BCKPT.IFF` | `F22PIT` | `OBJECTS/F22PIT.IFF` |
+### F-22 Profile
+- Limited set of instruments: RAWS, MWRN (no ALTI, no AIRS)
+- 3D pit mesh: F22PIT.IFF
 
-`flight_scene.gd:_setup_cockpit_model()` lukee OBJS-kentän, lataa mallin
-`SCData.model():llä`, liittää sen pelaajaan ja antaa sen
-`camera_rig.cockpit_model`-kenttään. Kameran ohjaamonäkymä näyttää ohjaamon ja
-piilottaa ulkoisen ilmakunta-mallin; muissa näkymissä ohjaamo on piilotettu.
+## Implementation Details
 
-Korjaukset matkan varrella:
-
-- aiemmin ohjaamoa yritettiin ladata `OBJECTS/F-16-CKPT.IFF`-nimellä (väärä nimi)
-  ja malliksi luultiin itse CKPT-tiedostoa → ohjaamoa ei koskaan syntynyt,
-- `rig.cockpit_model` ei ollut koskaan asetettu → kamera ei näyttänyt sitä,
-- `_setup_cockpit_model()` kutsuttiin jokaisen koneen spawnissa, ei vain pelaajalle,
-- vapaa lento ei asettanut `_pal`/`_smooth`-arvoja → `build_mesh` kaatui
-  puuttuvaan paletti-indeksiin.
-
-## Silmäpisteen kalibrointi alkuperäisen datan mukaan
-
-Vertasin `libRealSpace`-toteutuksen (remileonard/libRealSpace, `SCStrike.h`,
-`SCJetVirtualCockpit.cpp`) arvoihin:
-
-- `eye_y = 3` yksikköä lentokoneen origon yläpuolella,
-- HUD-quad `x = 5.8..6.0` yksikköä edessä, `y = 2.0 .. -0.8`,
-- MFD:t `x = 6.1..6.2` edessä, `y = -2.5 .. -4.4`,
-- ohjaamomalli piirretään `ajustement = (0, -eye_y, 0)`.
-
-Meidän RealSpace-mallin AABB-muunnos eroaa, joten kalibroin AABB-frakcioilla:
-kameran oletuspaikka on nyt `(x = 0.5, y = 0.46, z = 0.50)` pit-meshin
-AABB:sta — oletuksena näkyvät vain mittarit ja ulos lentokoneesta.
-Ääripäät testattiin: `(0.55, 0.70)` meni mallin sisään (musta ruutu),
-`(0.58, 0.50)` oli liian korkea (ohjaamo katosi) ja `(0.40, 0.22)` ohitti
-mallin kokonaan (pelkkä maa).
-
-Hiiren kääntönopeus on nyt `0.20° / px × mouse_sensitivity` (aiemmin 0.03),
-eli noin 6.7× nopeampi.
-
-## VR-tuki (OpenXR) — koko peli headsetissa
-
-**Käynnistys:**
-- `Kaynnista_Flat.bat` — tavallinen desktop-versio, kaikki 2D-näytöllä.
-- `Kaynnista_VR.bat` — lisää `--vr`; koko peli näkyy headsetissa.
-
-**Näkymät VR-moodissa:**
-- **Lento** (vapaa lento + kaikki tehtävät): oikea stereoskooppinen 3D,
-  päänseuranta ja ohjaamokamera.
-- **Muut näkymät** (päävalikko, varusteet, keskustelut, leikkaukset, debrief,
-  mallikatselin, lataus): litteä 2D-kuva headsetissa.
-
-**Toteutus:**
-- `project.godot`: `xr/openxr/enabled=true`, `xr/shaders/enabled=true`,
-  `xr/openxr/default_action_map="res://openxr_action_map.tres"`.
-- `main.gd:_init_vr()` alustaa OpenXR:in `--vr`-lipulla ja asettaa
-  `viewport.use_xr = true` koko sessioksi. Ilman tätä OpenXR herjaa:
-  `No viewport was marked with use_xr, there is no rendered output!`
-  V-sync pois (OpenXR synkkaa itse 90 Hz+).
-- **Flat 2D -paneli:** `SubViewport` (`VRFlatUI`) sisältää kaikki 2D-näkymät.
-  `OpenXRCompositionLayerQuad` (`VRFlatPanel`) näyttää sen tekstuurin litteällä
-  tasolla n. 1.6 m päässä silmäkorkeudella. Godotin dokumentaation mukaan
-  pelkkä 2D-canvas ei toimi XR:ssä — composition layer piirtää kuvan linssin
-  vääristymänkorjauksen **jälkeen**, joten teksti pysyy terävänä.
-- `vr_menu_origin` + `vr_menu_camera` (`XROrigin3D` / `XRCamera3D`) ovat
-  2D-näkymien XR-rig. Lentokoneen `camera_rig` ottaa XR-kamerat käyttöön lennon
-  ajaksi ja ne palautetaan lennon jälkeen. `VRFlatPanel` piilotetaan lennon ajaksi.
-- **Ohjaus:** oikea käsi (`/user/hand/right`, `trigger_click`) toimii osoittimena:
-  `intersects_ray()` muuntaa säteen UV-koordinaatiksi ja `push_input()` syöttää
-  hiiren liikkeen/napsauksen `VRFlatUI`:hen. `vr_cursor.gd` piirtää ristikon.
-  Myös tavallinen hiiri/näppäimistö välitetään `VRFlatUI`:hen (`_input`).
-- `camera_rig.gd`: VR:ssa rakennetaan `XROrigin3D` + `XRCamera3D`.
-  `_set_cam()` synkronoi origon lentokoneen kameratransformiin, jolloin
-  headsetin seuranta lisätään päälle. Hiirikääntö on pois päältä VR:ssa.
-- Jos runtime alustuu mutta ei tuota frameja (headset nukkuu/pois),
-  `_disable_vr()` palauttaa koko pelin desktop-tilaan ja siirtää 2D-näkymät
-  takaisin pääviewporttiin.
-
-**Testit:** `vr_test.gd` tarkistaa XR-solmut ja desktop-palautuksen; 0 vikaa.
-Todellinen stereokuva vaatii OpenXR-runtime:n ja yhdistetyn headsetin. Tällä
-koneella VirtualDesktopXR on rekisteröity mutta headset ei ole streamaamassa.
-
-## Elävät mittarit ohjaamossa
-
-`cockpit_instruments.gd` rakentaa mittarit **oikeina 3D-elementteinä** ohjaamon
-sisään. Sijainti perustuu libRealSpace `SCJetVirtualCockpit::f16Layout()` -
-tauluihin (`FORM:CKPT`): silmä originissa, mittarit ~6 yksikköä edessä, MFD:t
-±2.1 sivulla, RAWS / ALTI / SPEED / COMM alla. Skaalattu F16PITXP-malliin.
-
-- **RAWS**: taiteilijahorizontti (sininen/ ruskea), pitch-ladder ja pankki,
-  jotka seuraavat lentokoneen asentoa.
-- **ALTI / SPEED**: nykyinen korkeus (ft) ja nopeus (kt) `Label3D`-teksteinä.
-- **MFD_L** (vasen vihreä ruutu): aseet ja jäljellä olevat määrät — ohjukset, pommit ja tykkiammus yhdessä ikkunassa. Vaihdettu 24.11. käyttäjän toiveesta; aiemmin tässä oli tutka.
-- **MFD_R** (oikea ruutu): ilmatutka 20 km, blips vihollisille (punainen) ja liittolaisille (sininen).
-- **COMM**: radio-otsikko.
-
-Jokaisella mittarilla on kohotettu kehys (syvyys), ja ne on kiinnitetty
-lentokoneeseen — eivät päähän — joten ne pysyvät paikoillaan kun katsetta
-käännetään ja toimivat stereona VR:ssa. `depth_test_disabled` + läpinäkyvä
-materiaali piirtää ne ohjaamon panelin päälle.
-
-## VR-testaus ilman lasteja (OpenXR Simulator)
-
-Projektiin on asennettu `tools/xr-simulator` (OpenXR Simulator v1.7.1). Se
-toimii OpenXR-runtimena ja näyttää stereo-esikatselun työpöydällä.
-
-**Käynnistys:**
-- `Kaynnista_VR_Simulaattori.bat` — koko peli headsetissa (ilman lasteja)
-- `Kaynnista_VR_Testi.bat` — lentotesti ilman vihollisia (`--no_enemies`),
-  kuolemattomalla koneella (`--god`) ja loputtomalla ammuksella
-
-Simulaattori otetaan käyttöön **vain kyseiselle prosessille**
-`XR_RUNTIME_JSON`-ympäristömuuttujalla — koneen globaalia OpenXR-runtimea ei
-muuteta. Käynnistyslippu `--no_enemies` estää vihollisten ja ilmapuolustuksen
-spawnin myös tehtävissä.
-
-**Todennus:** `tmp/vr_cockpit_stereo.png` (ohjaamo) ja
-`tmp/vr_clean_stereo.png` (ilman ohjaamoa) — molemmissa silmissä näkyvät
-alkuperäinen ohjaamo/maailma, 3D-mittarit ja HUD-tekstit. Simulaattorin
-`runtime_status.json` raportoi `session_state=FOCUSED`, 90 Hz ja yli 700 framea.
-
-## HUD libRealSpacein tavalla (framebuffer → HUD-taso)
-
-libRealSpace (`SCCockpit::RenderHUD`, `SCJetVirtualCockpit`) piirtää HUD:n
-erilliseen framebufferiin ja sijoittaa sen tekstuurin ohjaamon HUD-tasoon
-`f16Layout()`-quadilla: etäisyys 5.9 yksikköä edessä, x −1.22…+1.35,
-y +2.0…−0.8. Meidän `cockpit_instruments.gd:attach_hud()` tekee saman:
-`SubViewport` (1600×900) → `ViewportTexture` → `QuadMesh` lentokoneen
-koordinaatistossa. HUD-tekstit eivät enää liu'u pään mukana, koska ne ovat
-osana lentokonetta. `hud_attachment_test` varmistaa tämän.
-
-HUD-taso on sijoitettu tuulilasin yläosaan (18 × 10,1 yksikköä, libRealSpace-
-quadin keskeltä ylöspäin siirrettynä), jotta se vastaa alkuperäisen pelin
-oletusnäkymää: koko mittaristo näkyy lasilla eikä paneelin takana. Ohjaamon
-oletuskulma on lähes vaakatasossa (`PIT_COCKPIT_PITCH_DEG = -1°`), jolloin
-kuvan alaosaan jää ohjaimisto ja yläosaan taivas + HUD — sama kuin
-alkuperäisessä ja VR-versiossa.
-
-Ero alkuperäiseen: libRealSpace käyttää 8-bittisiä framebuffereita ja
-RLE-shapeja; me käytämme Godotin vektoripiirtoa `SubViewport`:ssa. Sijainti,
-suunta ja kiinnitys ovat samat, grafiikan esitystapa eri.
-
-## Vertailu libRealSpaceen
-
-`tools/librealspace/` on paikallinen checkout (`remileonard/libRealSpace`,
-commit `529fdc3`), käännetty VS BuildTools 2022 + vcpkg -yhdistelmällä
-(`cmake --preset windows`). Se on gitignoroitu — alkuperäistä `SC.DAT`:ää ei
-säilytetä projektissa; vertailuajossa se kopioitiin väiaikaisesti build-kansioon
-ja poistettiin sen jälkeen.
-
-Käyttö:
-```
-cmake --preset windows
-cmake --build out/build/windows --config Release --parallel 4
-# kopioi oma SC.DAT tiedostoon out/build/windows/src/executables/sc/Release/
-# ja käynnistä neosc.exe samasta kansiosta
+### Profile Loading
+The cockpit profile is loaded dynamically based on aircraft display name:
+```gdscript
+var key := player.display_name.to_upper()
+var profile = preload("res://scripts/game/cockpit_profile.gd").get_profile_static(key)
 ```
 
-`librealspace_parity_test.gd` varmistaa:
-- ohjaamomittareiden quad-keskukset vastaavat `SCJetVirtualCockpit::f16Layout()`-arvoja
-- tehtävien PROG-opkoodit ovat `SCenums.h::prog_op`-listalta
-- `mission_vm.gd` käsittelee `OP_SET_EXIT_CODE` (0x0f) — onnistumisen/epäonnistumisen luku
+### Instrument Setup
+The cockpit instruments system uses data-driven configuration:
+- Layout positions defined in `LAYOUT_BASE`
+- Instrument sizes defined in `SIZE_BASE`
+- Instrument visibility controlled by profile contents
+- Profile filtering ensures only relevant instruments are created
 
-Testi: 0 vikaa. Kaikilla mitatuilla tehtävillä (MISN-1A, 1B, 3A, 10A, 15A)
-käytetyt opkoodit löytyvät libRealSpacesta; tuntemattomia ei jäänyt.
+### 3D Cockpit Implementation
+The 3D cockpit is built from clean geometry rather than photographic elements:
+- All instruments are textured quads with proper bevels
+- Positioning follows real aircraft layout (6 units ahead of eye)
+- MFD positions calibrated for ±2.1 lateral placement
+- Radar scope positioned at aircraft center
 
-## Välien videot ja musiikki
+### Screenshot-derived SC front panel modules
+The original Strike Commander cockpit (captured screenshot) is not a real
+F-16 panel. `cockpit_instruments.gd` mirrors its modules, each rendered into
+its own SubViewport and mapped onto a quad:
 
-- `cutscene_vm.gd` ja `cutscene_player.gd`: videon kuvasuhde korjattu
-  **320×200** (alkuperäinen resoluutio) — aiempi 4:3 venytti kuvan ja siirsi
-  sen keskipisteen; nyt kuva on keskellä.
-- Kaikki cutscene-polut käynnistävät musiikin: tallennetuissa `midN`-aikajonoissa
-  on `music`-op, mutta `estN`/`transN`-jonoissa ei — niille ja fallback
-  `CutscenePlayer`:lle käynnistetään `MIDGAMES/AMUSIC.PAK` (entry 2).
-- `cutscene_audio_test.gd` tarkistaa musiikin jokaisessa polussa.
+| Module | Class | Position / face | Content |
+|---|---|---|---|
+| RWR | `RwrDisplay` | new quad, upper-left of the radar | threat bearings (radar = amber, IR = red), blink |
+| ICP/UFC | `IcpDisplay` | `comm` strip under the HUD | COM/NAV/WPN/SYS pages, keypad, waypoint data |
+| ANN | `AnnunciatorPanel` | `mwarn` panel above HUD | MASTER CAUTION / FIRE / ENGINE / HYDRAULICS / MISSILE |
+| Left CRT | `RadarScope` | round `raws` scope | AARD/AGRD mode, 10/20/40/80 km zoom, contacts |
+| Right CRT | `StatusDisplay` | `mfd_r` | weapon/sensor status, target, fuel, hull, ECM, countermeasures |
+| Standby gauges | `AnalogDial` | `alti` / `speed` | ALT 0–50 000 ft, KTS 0–800 |
 
-## Neljä kameranäkymää (C)
+Controls: `G` toggles radar AIR/GROUND (libRealSpace `RADAR_MODE_TOGGLE`),
+`T` cycles the range 10/20/40/80 km (libRealSpace `radar_zoom`).
 
-`CameraRig.Mode`: `Chase (0) → Cockpit (1) → No cockpit (2) → Free orbit (3)`.
-"No cockpit" käyttää täsmälleen samaa istuinpaikkaa ja suuntaa kuin ohjaamo,
-mutta ohjaamomalli ja lentäjän jalat piilotetaan — HUD ja ulkomaailma näkyvät
-ilman ohjaamoa. Komentorivillä `--cam=0..3`.
+### Radar scope placement (from the original data)
+The original game draws the RAWS scope as a 2D overlay at the coordinates in
+`FORM:INST:RAWS:INFO`: **F-16 x=84 y=112**, **F-22 x=139 y=104** on a 320x200
+screen, with the NORM shape size decoded from the IFF (**36x32** F-16,
+**43x32** F-22). The live radar is anchored to the same normalized screen
+position on the HUD plane, so it sits inside the round scope painted on the
+pit at the pilot's left (F-16) or nearly centred (F-22). `tools/dump_ckpt_raws.gd`
+prints these values from the player's own data.
 
-## HUD:n sijoittelu alkuperäisen mukaan
+### Armament selection
+The armament screen (stores MFD) lists only carried stores and highlights the
+one selected with the weapon-select key; the HUD stores line shows only that
+weapon with its remaining rounds. `G`/`T` still control the radar mode/range.
 
-Perustuu `docs/SC_MANUAL.txt` sivuihin 58–64 (F-16 HUD):
+### Per-aircraft layout and depth order
+- **F-16** uses `LAYOUT_BASE` (libRealSpace `f16Layout`); **F-22** uses
+  `LAYOUT_F22` (libRealSpace `f22Layout`): its RWR is nearly centred and
+  closer to the eye, and it has no ALT/KTS/COMM instruments (no labels are
+  created for them either).
+- The bezel backing plate is BEHIND the instrument face (further from the
+  pilot, `-Z`) and has a lower render priority (120 < face 124 < labels 126),
+  so the screen contents are never hidden by their own background.
+- The standby ADI has its own centre-panel position (never the radar scope)
+  and its horizon rotates opposite to the aircraft bank, as in the 3D pit.
 
-| Elementti | Paikka |
-|---|---|
-| Pitch ladder + velocity vector | keskellä (vain istuin näkymissä 1 ja 2) |
-| Ilmanopeusnauha | vasen reuna, pysty, 10 kt välein, "T" ja Mach alla |
-| Korkeusnauha | oikea reuna, pysty, 100 ft välein, viiva = MSL, `>` = AGL |
-| Suuntanauha | **alas**, vaaka, kiinteä nuoli + reittipisteen `:V:` |
-| G-voima (nykyinen / maksimi) | vasen yläkulma |
-| GEAR / FLAPS / BRAKE | oikea yläkulma |
-| Aseet + jäljellä olevat + IN RNG | vasen alakulma |
-| Matka reittipisteeseen `D`, etäisyys `R`, lähentyminen `C` | oikealla, korkeusnauhan alla |
-| FUEL / STALL / PULL UP / MISSILE WARNING | keskellä |
+Fuel is part of the aircraft state (`aircraft.gd: fuel`, 0..1): it burns with
+throttle and afterburner, the HUD warns below 15 %, the right CRT below 25 %
+and the ANN lights the master caution below 20 %.
 
-VR:ssa HUD siirretään `SubViewport`iin ja näytetään samassa
-`OpenXRCompositionLayerQuad`-tasossa kuin muu 2D — muuten XR ei piirrä 2D-
-kanvasta ollenkaan. Tason koko kasvaa lennon ajaksi, jotta HUD peittää näkymän.
+## Verification Process
 
-## Pilvet pysyvät maailmassa
+### Test Coverage
+- **Cockpit Test**: Verifies all 24 flyable aircraft load correctly
+- **Cockpit Systems Test**: RWR / ICP / ANN / status CRT / radar modes + zoom,
+  fuel burn and warning lights (`game/tests/cockpit_systems_test.gd`)
+- **F-16 3D Cockpit Test**: Validates 3D cockpit attachment and functionality
+- **Editor Test**: Ensures instrument editor functions properly
 
-`shaders/clouds.gdshader` käytti aiemmin fragmentissa `VERTEX.xz`:ää, joka
-Godotissa on **kamerakoordinaatti** — siksi pilvet liukuivat pään (ja
-hiirikääntöjen) mukana. Nyt vertex-vaihe laskee maailmaposition
-(`model_matrix * vec4(VERTEX, 1.0)`) ja välittää sen `v_world_pos`-varyingina
-fragmentille. Sekä kohinakuvio että etäisyyshairaus (`fade_start/end`) käyttävät
-maailmapositiota, joten pilvet pysyvät paikoillaan kun päätä kääntää.
-`shader_test.gd` estää regressiin.
+### Validation Results
+- All cockpit tests pass with zero script errors
+- F-16 and F-22 cockpits both function correctly
+- Instrument visibility matches profile specifications
+- 3D cockpit positioning matches real aircraft layout
 
-## Hiiripohjainen avotila ja lentäjän jalat
+## Documentation
+See also:
+- docs/FLYABLE_COOCKPIT_ASSETS.md - Asset specifications
+- docs/10H_DATAN_JA_COCKPITIN_TOTEUTUS.md - Implementation plan
 
-- **Mouse look:** vasen dragaa siirtymän — kaappaa pystysuuntaisia ja
-  vaakasuuntaisia kulmia ±30°, ympäripyörytöiksi. **Vasen painallus**
-  (ei liikettä) palauttaa oletuspaikkan. Kameran oletuspaikka on hieman
-  alaspäin ja lähemmäs istuinta (`PIT_COCKPIT_OFFSET`,
-  `PIT_COCKPIT_PITCH_DEG`), jotta lentäjän jalat tavataan paremmin.
-- **Lentäjän jalat:** pelaajalla on `rig.pilot_node` — `Node3D` kaksi
-  `MeshInstance3D:a` (kaksi capsule-malliista, 0.75 m pituista, 0.2 m pohjaa,
-  asetettu istuinteimen alle). Jalat näkyvät pitin taustassa ohjaamonäkymässä,
-  ja kaikilla muillakin lennettävillä koneilla jalat ovat näkyvissä.
-  Kuva: `tmp/cockpit_f16_ml.png`.
-
-## Koneet, joilla on alkuperäinen ohjaamo
-
-Neljä lennettävää konetta: `F-16DES`, `F-16GRAY`, `F-22`, `F-22B`.
-Muilla 20 koneella alkuperäisessä pelissa ei ole 3D-ohjaamoa; niillä
-ohjaamonäkymä toimii HUD-pohjaisesti.
-
-## Kohde-/pommiseuranta ja tapahtumaikkuna (24.11.2026)
-
-`cockpit_windows.gd` lisää ohjaamoon kaksi `SubViewport`-pohjaista ikkunaa:
-
-- **Kohdeseuranta (killcam)** ylävasemmalle taivaalle. `SubViewport` jakaa lennon `World3D`:n, joten siinä oleva `Camera3D` on oikea 3D-kamera: se seuraa laukaistua ohjusta tai pommia ja katsoo kohdetta. Ohjuksella kohde on vihollinen; pommilla kohde on `bomb.predict_impact()`-ennustettu osumapiste (`Marker3D`).
-- **Tapahtumaikkuna** sen alla: lyhyt teksti tärkeistä tapahtumista (esim. MISN-1A:ssa saatettavan C-130:n laskeutuminen / "Mission accomplished", sekä vastaavat radiotapahtumat). Näkyy molemmissa moodissa.
-- Seurantaikkuna näkyy vain **Arcade**-moodissa; Realistisessa se on piilotettu. Ikkunat ovat osa lentokonetta, joten ne pysyvät paikoillaan päätä käännettäessä ja toimivat stereona VR:ssa.
-
-## Kaksi pelimoodia (24.11.2026)
-
-`Settings.is_arcade()` / `--mode=arcade|realistic` (session-only override) ja asetusten "Gameplay"-välilehti:
-
-| | Realistinen (oletus) | Arcade |
-|---|---|---|
-| Ohjuslukitus | 7/16 km, kartio 0.52 rad | 1,5× kantama, kartio 0.75 rad |
-| Ohjuksen ohjaus | `spec.turn` | 1,6× ohjausvalta |
-| Ammukset | `Weapons.loadout()` | +2 jokaista asetta |
-| Kohdeseurantaikkuna | pois | päällä |
-
-Tapahtumaikkuna on molemmissa. Asetus tallentuu `user://settings.cfg`:n `game/mode`-arvona (0 = realistic, 1 = arcade).
-
-## Testit ja todisteet
-
-```
-cockpit_test.gd           24/24 lennettävää konetta, 0 skriptivirhettä
-cockpit_windows_test.gd   MFD-vaihto + ikkunat + moodit, 0 vikaa
-cockpit_mission_sweep.gd  77/77 tehtävää ohjaamonäkymässä, 0 vikaa
-Aja_Testit.ps1 -Taydet 1  31 yksikkötestiä OK, täysi MISN-1A success (24.11.)
-```
-
-Näkyvät kuvat: `tmp/cockpit_f16.png`, `tmp/cockpit_f22.png`,
-`tmp/cockpit_f16_ml.png`.
+## Status
+✅ All cockpit tests pass
+✅ F-16 3D cockpit verified
+✅ F-22 cockpit verified
+✅ Instrument editor functional
+✅ Documentation updated

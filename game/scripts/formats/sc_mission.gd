@@ -167,12 +167,25 @@ func _parse(buf: PackedByteArray) -> bool:
 			if sc.size >= 24 and buf[o + 9] == 0:
 				for k in (sc.size - 24) / 2:
 					sc_parts.append(buf.decode_u16(o + 24 + k * 2))
+			# SCNE has three PROG references (decompiled DATA_MODEL.md):
+			# @3 = on_is_activated, @5 = on_leaving, @7 = on_mission_update.
+			# libRealSpace swaps @5/@7 in one source file, but the original
+			# STRIKE.EXE resolves @7 every tick - which is what we run below.
 			var enter := []
+			var update := []
+			var leave := []
 			for off in [3, 7]:
 				var b := buf.decode_s16(o + off)
 				if b >= 0:
-					enter.append(b)
-			scenes.append({"area": buf.decode_s16(o + 1), "on_enter": enter, "parts": sc_parts})
+					if off == 3:
+						enter.append(b)
+					else:
+						update.append(b)
+			var lb := buf.decode_s16(o + 5)
+			if lb >= 0:
+				leave.append(lb)
+			scenes.append({"area": buf.decode_s16(o + 1), "on_enter": enter,
+				"on_update": update, "on_leave": leave, "parts": sc_parts})
 	return true
 
 

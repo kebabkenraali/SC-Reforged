@@ -48,24 +48,14 @@ lisäosa-arkistot, joten kuvat eivät ole enää mustia.
 
 ---
 
-## 1. Lisäosan datan purku ja validointi — EI ALOITETTU (kriittinen polku)
+## 1. Lisäosan datan purku ja validointi — VALMIS
 
-**Miksi:** vasta kun tiedetään mitä tehtäviä `TOPTTST1.EXE` sisältää, voidaan
-arvioida kaiken muun laajuus.
-
-**Komennot:**
-```powershell
-python tools\decompile\pura_tulkit.py "C:/AI_Projektit/SC-REFORGED"
-# Purkaa OPTTEST.EXE:n lisäksi TOPTTST1.EXE:n overlayt (lisää pura_tulkit.py:hen)
-python -c "import sys; sys.path.insert(0,'tools/cutscenes'); import sclib; print([k for k in sclib.B if 'MISSION' in k.upper()])"
-```
-
-**Hyväksyminen:**
-- `alkuperainen_purku/TOPTTST1.EXE/*.asm` syntyy (paikallinen, ei gitiin).
-- Tehtävä-IFF:t ja GAMEFLOW-vaiheet on listattu nimillä.
-- Jokainen uusi tehtäväIFF läpäisee `Mission.load_from()` ilman nullia.
-
-**Estää:** arvailun siitä, montako tehtävää lisäosa tuo.
+Tämä oli valmisteluvaiheen menettelyohje ja on nyt historiallinen. Kaikki 30
+Tactical Operations -tehtävää on parsittu `TOBIGTRE.TRE`:stä, ja
+`TOPTTST1.EXE`:n 64 overlayta on purettu paikalliseen
+`alkuperainen_purku/`-kansioon. `tactical_ops_test.gd` tarkistaa tehtävien
+rakenteen. Uudet ajot voi tehdä komennolla
+`Aja_Testit.ps1 -Only tactical_ops_test`.
 
 ---
 

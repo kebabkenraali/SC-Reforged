@@ -1,20 +1,29 @@
 """Compares the Godot player with the original, frame by frame.
 
-usage: compare.py name N|eN outdir [count]
+usage: compare.py name N|eN outdir [count] [--trace-reference]
 Picks `count` moments spread over the timeline, renders them with the Godot
-player (tests/vm_render.gd) and with the emulator (reference.py) and prints the
-share of differing pixels. A side-by-side sheet goes to outdir/sheet.png.
+player (tests/vm_render.gd) and with the emulator (reference.py) or recorded
+display-list renderer (render_tl.py), then prints the differing-pixel share.
+A side-by-side sheet goes to outdir/sheet.png.
 """
-import json, os, subprocess, sys
+import argparse, json, os, subprocess, sys
 from PIL import Image, ImageChops
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 GODOT = os.path.join(ROOT, 'tools', 'godot', 'Godot_v4.7.2-stable_win64.exe')
 
-name, arg, out = sys.argv[1], sys.argv[2], os.path.abspath(sys.argv[3])
-count = int(sys.argv[4]) if len(sys.argv) > 4 else 8
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('name', help='timeline name, e.g. mid5 / est0 / trans0')
+parser.add_argument('arg', help='original reference selector, e.g. 5 / e0 / t0')
+parser.add_argument('outdir')
+parser.add_argument('count', nargs='?', type=int, default=8)
+parser.add_argument('--trace-reference', action='store_true',
+                    help='use the recorded display list instead of running Unicorn')
+args = parser.parse_args()
+name, arg, out, count = args.name, args.arg, os.path.abspath(args.outdir), args.count
 os.makedirs(out, exist_ok=True)
-ops = json.load(open(os.path.join(ROOT, 'game', 'data', 'cutscenes', name + '.json')))['ops']
+timeline = os.path.join(ROOT, 'game', 'data', 'cutscenes', name + '.json')
+ops = json.load(open(timeline, encoding='utf-8'))['ops']
 # the original returns right after its last frame (subtitle clears may come later)
 end = max(o[0] for o in ops if o[1] != 'subtitle') - 200
 copies = [o[0] for o in ops if o[1] == 'copy']
@@ -25,7 +34,12 @@ for k in range(1, count + 1):
     after = [c for c in copies if c >= target]
     times.append(int(after[0]) - 1 if after else int(target))
 ts = ','.join(str(t) for t in times)
-subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), 'reference.py'), arg, ts, out], check=True)
+if args.trace_reference:
+    renderer = os.path.join(os.path.dirname(__file__), 'render_tl.py')
+    subprocess.run([sys.executable, renderer, timeline, ts, os.path.join(out, 'ref')], check=True)
+else:
+    reference = os.path.join(os.path.dirname(__file__), 'reference.py')
+    subprocess.run([sys.executable, reference, arg, ts, out], check=True)
 subprocess.run([GODOT, '--headless', '--path', os.path.join(ROOT, 'game'), '--script', 'res://tests/vm_render.gd', '--', name, ts, out],
                check=True, capture_output=True)
 sheet = Image.new('RGB', (640, 200 * len(times)))

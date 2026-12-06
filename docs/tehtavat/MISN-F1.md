@@ -1,0 +1,79 @@
+# MISN-F1 – tehtävämääritys
+
+Automaattinen rakenteellinen tiivistelmä 24.11.2026. Lähde: pelaajan oman
+asennuksen `MISSIONS/MISN-F1.IFF`. Ei alkuperäistä vuoropuhelua.
+
+## Perustiedot
+
+- Tyyppi: Tactical Operations -lisäosa
+- Maastoalue: `HAWAII`
+- GAMEFLOW-tehtävänumero: -1
+- Latautuu ja jäsentyy: kyllä (`all_missions_test failures=0`)
+- Lennetty alusta loppuun autopilotilla: ei
+
+## Tavoite ja osat (rakenteellinen)
+
+- Reittipisteitä: 4
+- Viholliskoneita: 8, liittolaiskoneita: 5, kuljetuksia: 0, maakohteita/rakenteita: 18
+- PROG-lohkoja: 22, kohtauksia: 7
+
+## Reitti ja alueet
+
+| # | SPOT | Sijainti (km, itä / pohjoinen) |
+|---:|---:|---|
+| 1 | 6 | 0.0 / 0.0 |
+| 2 | 7 | -44.0 / 38.3 |
+| 3 | 8 | -15.2 / 0.0 |
+| 4 | 2 | 25.1 / -12.7 |
+
+| Alue | Sijainti (km) | Säde (km) |
+|---|---|---|
+| Strike Base | 25.1 / -13.9 | 6.1 |
+| . | -44.2 / 18.3 | 6.1 |
+| Nav 1 | 0.0 / 0.0 | 6.1 |
+| Nav 2 | -15.2 / 0.0 | 6.1 |
+| . | -30.5 / 30.5 | 6.1 |
+| US Base | -44.0 / 38.3 | 6.1 |
+
+## Osat ja roolit
+
+| id | Malli | Puoli | Rooli |
+|---:|---|---:|---|
+| 7 | F-16DES | 0 | pelaaja |
+| 8 | F-16DES | 0 | liittolainen |
+| 16 | CARRIERW | 0 | maakohde / rakenne |
+| 17 | DESTROYS | 0 | maakohde / rakenne |
+| 18 | DESTROYS | 0 | maakohde / rakenne |
+| 19 | DESTROYS | 0 | maakohde / rakenne |
+| 20 | BOATX | 0 | maakohde / rakenne |
+| 21 | BOATX | 0 | maakohde / rakenne |
+| 22 | F-18 | 0 | liittolainen |
+| 23 | F-18 | 0 | liittolainen |
+| 6 | STRIBASE | 0 | maakohde / rakenne |
+| 0 | RWYEXT18 | 0 | maakohde / rakenne |
+| 1 | HANGAR3 | 0 | maakohde / rakenne |
+| 2 | HANGAR3 | 0 | maakohde / rakenne |
+| 5 | RDRSTL2 | 0 | maakohde / rakenne |
+| 3 | DRUMD24 | 0 | maakohde / rakenne |
+| 4 | DRUMD24 | 0 | maakohde / rakenne |
+| 9 | RWYEXT18 | 0 | maakohde / rakenne |
+| 10 | HANGB22 | 0 | maakohde / rakenne |
+| 11 | HANGB22 | 0 | maakohde / rakenne |
+| 12 | MILA10 | 0 | liittolainen |
+| 13 | MILA10 | 0 | liittolainen |
+| 14 | DRUMD24 | 0 | maakohde / rakenne |
+| 15 | DRUMD24 | 0 | maakohde / rakenne |
+| 24 | F-18 | 1 | vihollinen |
+| 25 | F-18 | 1 | vihollinen |
+| 26 | F-18 | 1 | vihollinen |
+| 27 | F-18 | 1 | vihollinen |
+| 28 | F-16GRAY | 1 | vihollinen (herää myöhemmin) |
+| 29 | F-16GRAY | 1 | vihollinen (herää myöhemmin) |
+| 30 | F-16GRAY | 1 | vihollinen (herää myöhemmin) |
+| 31 | F-16GRAY | 1 | vihollinen (herää myöhemmin) |
+
+## Tapahtumaketju, onnistuminen ja riskit
+
+- Lopetuskoodit PROGissa: ei näy suoraan
+- Avoimet/osittain avoimet opkoodit: 0xB6, 0xB8
+- Testiriski: tarkista kohtausten aktivointi ja osien herätys, jos tehtävässä on useita lepääviä osia tai maakohteita.

@@ -72,7 +72,10 @@ func _load() -> void:
 	var entries: Array = Pak.entries(art_buf)
 	var flags := Pak.flags(art_buf)
 	var shapes := []
-	var palettes := []
+	var shape_palette_indices := []
+	var source_picture_index := 0
+	var local_pals := []   # palettes shipped in this art archive, in entry order
+	var palettes := []     # every palette available (fallback heuristic only)
 	for k in entries.size():
 		var e: PackedByteArray = entries[k]
 		if e.size() < 8:
@@ -81,11 +84,13 @@ func _load() -> void:
 		# entry flag decides: guessing LZW from the first u32 corrupts stored
 		# entries (the add-on archives have different first words).
 		if _is_palette(e):
+			local_pals.append(e)
 			palettes.append(e)
 			continue
 		var flag: int = flags[k] if k < flags.size() else -1
 		var raw := Shape.unpack(e, flag)
 		if _is_palette(raw):
+			local_pals.append(raw)
 			palettes.append(raw)
 			continue
 		var fr := Shape.frames(raw)
@@ -96,10 +101,15 @@ func _load() -> void:
 			var d := Shape.decode(f)
 			if not d.is_empty():
 				decoded.append(d)
+		if decoded.is_empty():
+			continue
+		var palette_index := source_picture_index
+		source_picture_index += 1
 		# Only pictures that fill a good part of the screen: small overlays (muzzle
 		# flashes etc.) were drawn over live 3D scenes or at positions we do not know.
-		if not decoded.is_empty() and decoded[0].w >= 300 and _coverage(decoded) >= 0.15:
+		if decoded[0].w >= 300 and _coverage(decoded) >= 0.15:
 			shapes.append(decoded)
+			shape_palette_indices.append(palette_index)
 	# Palettes shared by all cut-scenes (MIDGAMES.PAK) are candidates too.
 	var shared_buf: PackedByteArray = SCData.read("MIDGAMES/MIDGAMES.PAK")
 	var shared_flags := Pak.flags(shared_buf)
@@ -112,9 +122,13 @@ func _load() -> void:
 		var raw := Shape.unpack(e, flag)
 		if _is_palette(e) or _is_palette(raw):
 			palettes.append(raw if _is_palette(raw) else e)
+	var base: PackedColorArray = SCData.palette()
+	var local_full := []
+	for p in local_pals:
+		local_full.append(Shape.apply_palette(base, p))
 	var cands := _candidates(palettes)
 	var cache := _read_cache()
-	var key := str(number)
+	var key := "v2_%d" % number   # v2: ordered archive palettes replace the old smoothness picks
 	var picks: Array = cache.get(key, [])
 	if picks.size() != shapes.size():
 		picks = []
@@ -123,7 +137,19 @@ func _load() -> void:
 		cache[key] = picks
 		_write_cache(cache)
 	for i in shapes.size():
-		shots.append({"frames": shapes[i], "palette": cands[clampi(int(picks[i]), 0, cands.size() - 1)]})
+		var pal: PackedColorArray
+		if not local_full.is_empty():
+			# The original archives ship one palette per staged shot, in order.
+			# Base archives put all pictures first then all palettes (MID1 has
+			# 21 of each); add-on archives interleave them (TO1MID1 is
+			# S,P,S,P,S,P,...). Filtered pictures still occupy their source palette
+			# position, so keep the original picture index rather than the compacted
+			# shape index. When there are fewer palettes than pictures, later shots
+			# reuse the last one rather than a near-black heuristic match.
+			pal = local_full[mini(shape_palette_indices[i], local_full.size() - 1)]
+		else:
+			pal = cands[clampi(int(picks[i]), 0, cands.size() - 1)]
+		shots.append({"frames": shapes[i], "palette": pal})
 
 	for e in Pak.entries(SCData.read(voc_path)):
 		if e.size() > 26:

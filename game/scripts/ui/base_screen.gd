@@ -11,6 +11,7 @@ const CutsceneVM = preload("res://scripts/ui/cutscene_vm.gd")
 const Midgame = preload("res://scripts/formats/sc_midgame.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const LoadoutScreen = preload("res://scripts/ui/loadout_screen.gd")
+const BriefingScreen = preload("res://scripts/ui/briefing_screen.gd")
 const OfficeScreens = preload("res://scripts/ui/office_screens.gd")
 const Weapons = preload("res://scripts/game/weapons.gd")
 # SCData and Settings are autoload singletons (see project.godot); do not preload them.
@@ -31,7 +32,7 @@ var _hotspots: Array = []        # [{ gf: gameflow sprite, rect: Rect2i, label, 
 var _focus := -1
 var _anim_t := 0.0
 var _auto_activated := false
-var _visited_hotspots: Dictionary = {}  # screen_id -> Array of hotspot labels already tried
+var _visited_hotspots: Dictionary = {}  # "stage:screen" -> hotspot labels already tried
 var _smooth := false
 var _loadout_screen: Control        # weapon loadout screen instance
 var _inventory: Dictionary = {}     # campaign weapon inventory {weapon_name: count}
@@ -188,61 +189,70 @@ func _process(dt: float) -> void:
 	# Auto-activate hotspots only for unattended testing: headless runs or an
 	# explicit --autoplay flag. An interactive campaign start (--auto=campaign
 	# with a window) must wait for the player to click the hotspots.
-	var is_auto := DisplayServer.get_name() == "headless" or OS.get_cmdline_user_args().has("--autoplay")
-	if is_auto and not _auto_activated:
-		print("BASE _process: checking auto-activate, hotspots=%d" % _hotspots.size())
-		print("BASE: AUTO-ACTIVATE BLOCK ENTERED, _auto_activated was=%s" % _auto_activated)
-		if not _auto_activated:
-			_auto_activated = true
-			print("BASE: _auto_activated set to true, entering priority loop")
-			# Priority order: Transport > Fly Mission > Conversation > Other
-			var priority_order := ["Transport", "Fly", "Talk", "Enter", "Look", "Return"]
-			var best_hotspot := {}
-			var best_priority := priority_order.size()
-			print("BASE: PRIORITY LOOP START, hotspots=%d" % _hotspots.size())
-			
-			# Get visited hotspots for this screen
-			var visited: Array = _visited_hotspots.get(campaign.screen, [])
-			
+	var is_auto := DisplayServer.get_name() == "headless" or OS.get_cmdline_user_args().has("--autoplay") \
+		or OS.get_cmdline_user_args().has("--campaign_auto")
+	# Tactical Operations plays its story/establishing cutscene BEFORE the
+	# first screen is selected, so the first auto tick can see zero hotspots.
+	# Do not mark the screen as handled until there is something to activate.
+	if is_auto and not _auto_activated and not _hotspots.is_empty():
+		_auto_activated = true
+		# Navigation before decoration: an office/barracks detour must lead
+		# back to the flight screen instead of cycling through posters.
+		# Tactical Operations reaches the flight screen through the tent:
+		# "Go outside" (screen 29 -> 20) and "Mission Pool" must outrank
+		# decoration hotspots, otherwise the run loops on posters/ledgers.
+		var priority_order := ["Fly", "Transport", "Go outside", "Mission Pool",
+			"Return", "Go to", "Go back", "Enter", "Talk", "Look"]
+		var best_hotspot := {}
+		var best_priority := priority_order.size()
+
+		# Visits are per stage, not per screen: the same base screen is
+		# reused by many stages, and a per-screen key deadlocks the run
+		# once every hotspot on it has been tried in an earlier stage.
+		var visit_key := "%d:%d" % [campaign.stage, campaign.screen]
+		var visited: Array = _visited_hotspots.get(visit_key, [])
+
+		for h in _hotspots:
+			if not h.gf or not campaign.available(h.gf):
+				continue
+			# Skip already-tried hotspots on this screen
+			if h.label in visited:
+				continue
+			var label: String = h.label
+			var priority := priority_order.size()
+			for i in range(priority_order.size()):
+				if label.contains(priority_order[i]):
+					priority = i
+					break
+			if priority < best_priority:
+				best_priority = priority
+				best_hotspot = h
+
+		if best_hotspot:
+			# Mark as visited
+			if not _visited_hotspots.has(visit_key):
+				_visited_hotspots[visit_key] = []
+			_visited_hotspots[visit_key].append(best_hotspot.label)
+			_activate(_hotspots.find(best_hotspot))
+		elif _hotspots.size() > 0:
+			# Every hotspot on this screen has been tried in this stage.
+			# Reset the list and choose again by priority; otherwise the
+			# run deadlocks after the decoration hotspots are exhausted.
+			_visited_hotspots[visit_key] = []
 			for h in _hotspots:
-				print("BASE: checking hotspot '%s', gf=%s, available=%s" % [h.label, h.gf, campaign.available(h.gf) if h.gf else 'no gf'])
 				if not h.gf or not campaign.available(h.gf):
 					continue
-				# Skip already-tried hotspots on this screen
-				if h.label in visited:
-					print("BASE: skipping already-visited hotspot '%s'" % h.label)
-					continue
-				var label: String = h.label
-				var priority := priority_order.size()
-				for i in range(priority_order.size()):
-					if label.contains(priority_order[i]):
-						priority = i
+				var p := priority_order.size()
+				for i in priority_order.size():
+					if h.label.contains(priority_order[i]):
+						p = i
 						break
-				print("BASE: hotspot '%s' priority=%d" % [label, priority])
-				if priority < best_priority:
-					best_priority = priority
+				if p < best_priority:
+					best_priority = p
 					best_hotspot = h
-			
-			if best_hotspot:
-				print("BASE: auto-activating hotspot %s (priority %d)" % [best_hotspot.label, best_priority])
-				# Mark as visited
-				if not _visited_hotspots.has(campaign.screen):
-					_visited_hotspots[campaign.screen] = []
-				_visited_hotspots[campaign.screen].append(best_hotspot.label)
+			if not best_hotspot.is_empty():
+				_visited_hotspots[visit_key].append(best_hotspot.label)
 				_activate(_hotspots.find(best_hotspot))
-			elif _hotspots.size() > 0:
-				# Fallback: first available non-visited hotspot
-				for h in _hotspots:
-					if h.gf and campaign.available(h.gf):
-						var seen: Array = _visited_hotspots.get(campaign.screen, [])
-						if h.label in seen:
-							continue
-						print("BASE: auto-activating fallback hotspot %s" % h.label)
-						if not _visited_hotspots.has(campaign.screen):
-							_visited_hotspots[campaign.screen] = []
-						_visited_hotspots[campaign.screen].append(h.label)
-						_activate(_hotspots.find(h))
-						break
 
 # --- input -------------------------------------------------------------------------
 
@@ -378,10 +388,17 @@ func choose_loadout(n: int) -> bool:
 		return false
 	# Automated runs (headless testing or --autopilot) skip the interactive
 	# loadout screen and fly with the aircraft's default weapons.
-	var automated := DisplayServer.get_name() == "headless" 		or OS.get_cmdline_user_args().has("--autopilot")
+	var automated := DisplayServer.get_name() == "headless" \
+		or OS.get_cmdline_user_args().has("--autopilot") \
+		or OS.get_cmdline_user_args().has("--campaign_auto")
 	if automated:
 		campaign._pending_loadout = null
 		return true
+	# Structured briefing first (mission data), then the weapon loadout.
+	var go_on: bool = await _show_briefing_screen(files[n])
+	if not go_on:
+		campaign._pending_loadout = null
+		return false
 	_show_loadout_screen(files[n])
 	var went: bool = await _loadout_done
 	if went:
@@ -411,7 +428,8 @@ func show_office_screen(kind: String) -> void:
 	s.campaign = campaign
 	s.kind = kind
 	s.auto_close = DisplayServer.get_name() == "headless" \
-		or OS.get_cmdline_user_args().has("--autoplay") or OS.get_cmdline_user_args().has("--autopilot")
+		or OS.get_cmdline_user_args().has("--autoplay") or OS.get_cmdline_user_args().has("--autopilot") \
+		or OS.get_cmdline_user_args().has("--campaign_auto")
 	add_child(s)
 	await s.closed
 	s.queue_free()
@@ -420,6 +438,18 @@ func show_office_screen(kind: String) -> void:
 ## Gameflow effect 18 n: base-screen music (sequence n of GAMEFLOW.ADL).
 func play_music(n: int) -> void:
 	Music.play("SOUND/GAMEFLOW.ADL", -1, n, true)
+
+
+## Structured briefing (mission name, area, NAV route, opposition, wingman)
+## shown after the fixer's briefing conversation. Returns true to continue
+## to the loadout, false when the player goes back to the base.
+func _show_briefing_screen(mission_file: String) -> bool:
+	var b = BriefingScreen.new()
+	b.setup(campaign, mission_file)
+	add_child(b)
+	var go: bool = await b.closed
+	b.queue_free()
+	return go
 
 
 func _show_loadout_screen(mission_file: String) -> void:
@@ -447,9 +477,9 @@ func _show_loadout_screen(mission_file: String) -> void:
 
 
 func _on_loadout_fly_requested(loadout: Dictionary) -> void:
-	# Store the chosen loadout; fly_mission() reads it and starts the flight.
+	# Store the chosen loadout; campaign.apply_report() commits the remaining
+	# inventory only after a non-aborted flight report.
 	_selected_loadout = loadout
-	_consume_loadout(loadout)
 	_loadout_screen.queue_free()
 	_loadout_screen = null
 	_stage.visible = true
@@ -468,9 +498,8 @@ func _on_loadout_back_requested() -> void:
 
 
 func _build_inventory() -> Dictionary:
-	# The stock is the campaign's own WEAPONS array (+0x261); when a fresh
-	# campaign has none, fall back to twice the aircraft's original loadout so
-	# the weapon screen is still usable.
+	# The stock is the campaign's own WEAPONS array (+0x261); only a fresh
+	# campaign may fall back to twice the aircraft's original loadout.
 	var inv := {}
 	if campaign == null:
 		return inv
@@ -481,18 +510,10 @@ func _build_inventory() -> Dictionary:
 		if not (Weapons.is_missile(wname) or Weapons.is_bomb(wname)):
 			continue
 		var stock: int = int(campaign.weapons[i]) if i < campaign.weapons.size() else 0
-		inv[wname] = maxi(stock, int(defaults.get(wname, 0)) * 2)
+		if campaign.fresh_campaign and stock == 0:
+			stock = int(defaults.get(wname, 0)) * 2
+		inv[wname] = stock
 	return inv
-
-
-## Records the weapons taken from the campaign stock when the player flies.
-func _consume_loadout(loadout: Dictionary) -> void:
-	if campaign == null or loadout == null:
-		return
-	for i in campaign.WEAPONS.size():
-		var wname: String = campaign.WEAPONS[i]
-		if loadout.has(wname) and i < campaign.weapons.size():
-			campaign.weapons[i] = maxi(0, int(campaign.weapons[i]) - int(loadout[wname]))
 
 
 ## Demo build: shown after the first mission has been flown successfully.

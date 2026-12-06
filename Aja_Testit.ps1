@@ -5,6 +5,8 @@
 #   .\Aja_Testit.ps1 -Taydet 5       sama, 5 taytta lentoa (M1:n hyvaksymisraja)
 #   .\Aja_Testit.ps1 -Taydet 0       vain yksikkotestit + loppulahestyminen (alle minuutti)
 #   .\Aja_Testit.ps1 -Hitaat         lisaksi all_missions_test (useita minuutteja)
+#   .\Aja_Testit.ps1 -Only flight_test,mission_test   only selected unit tests
+#   .\Aja_Testit.ps1 -ApproachOnly   only the landing approach workload
 #   .\Aja_Testit.ps1 -Data "C:/Gog games/Strike Commander"
 #
 # Pelidata: -Data, muuten ymparistomuuttuja SC_GAME_DIR, muuten pelin oma
@@ -17,7 +19,9 @@
 param(
 	[int]$Taydet = 3,
 	[switch]$Hitaat,
-	[string]$Data = $env:SC_GAME_DIR
+	[string]$Data = $env:SC_GAME_DIR,
+	[string[]]$Only,
+	[switch]$ApproachOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -87,9 +91,16 @@ Write-Host "== Yksikkotestit =="
 $testit = @('smoke_test', 'mission_test', 'waypoint_test', 'conversation_test', 'coverage_test',
 	'mission_events_test', 'voice_audit', 'models_test', 'terrain_test', 'tactical_ops_test',
 	'mission_index_test',
-	'loadout_test', 'waypoint_approach_test', 'cockpit_test', 'cockpit_windows_test', 'cheats_test', 'vm_test', 'flight_test', 'override_test',
-	'campaign_test', 'campaign_state_test', 'tactical_flow_test', 'story_test', 'cutscene_vm_test', 'audio_test', 'vr_test', 'shader_test', 'camera_view_test', 'cutscene_audio_test', 'hud_attachment_test', 'librealspace_parity_test')
+	'loadout_test', 'economy_test', 'waypoint_approach_test', 'cockpit_test', 'cockpit_windows_test', 'cockpit_instrument_editor_test', 'cockpit_systems_test', 'briefing_screen_test', 'selims_contract_test', 'hud_layout_test', 'artp_decoder_test', 'cheats_test', 'vm_test', 'vm_resume_test', 'flight_test', 'landing_guidance_test', 'aircraft_ground_test', 'autopilot_route_priority_test', 'autopilot_spot_route_test', 'autopilot_combat_test', 'autopilot_pullup_test', 'override_test',
+	'campaign_test', 'campaign_state_test', 'tactical_flow_test', 'story_test', 'cutscene_vm_test', 'audio_test', 'vr_test', 'shader_test', 'camera_view_test', 'cutscene_audio_test', 'hud_attachment_test', 'librealspace_parity_test', 'f16_3d_cockpit_test', 'content_parity_test', 'mission_end_to_end_test', 'mechanic_branch_test', 'prog_ops_test')
 if ($Hitaat) { $testit += 'all_missions_test', 'cockpit_mission_sweep' }
+if ($ApproachOnly -and $Only.Count -gt 0) { throw 'Use -ApproachOnly or -Only, not both.' }
+if ($ApproachOnly) { $testit = @(); $Taydet = 0 }
+if ($Only.Count -gt 0) {
+	$unknown = @($Only | Where-Object { $_ -notin $testit })
+	if ($unknown.Count -gt 0) { throw "Unknown test name(s): $($unknown -join ', ')" }
+	$testit = @($testit | Where-Object { $_ -in $Only })
+}
 foreach ($t in $testit) {
 	$raja = 150
 	if ($t -eq 'all_missions_test') { $raja = 900 }
@@ -99,6 +110,7 @@ foreach ($t in $testit) {
 	Kirjaa $t (($koodi -eq "0") -and ($sv -eq 0)) "exit=$koodi skriptivirheita=$sv $vika"
 }
 
+if ($Only.Count -eq 0) {
 # --- 2. Loppulahestyminen (8 km finaali, noin 10 s) -------------------------
 # Tavoitteet ovat tekematta, joten oikea tulos on "incomplete" + "Landed at base", runko ehja.
 Write-Host "== Loppulahestyminen =="
@@ -121,6 +133,7 @@ if ($Taydet -gt 0) {
 		Kirjaa $a[0] $ok "exit=$koodi $(Lentotulos $a[0])"
 	}
 	Write-Host "Taydet lennot: $onnistui / $Taydet onnistui"
+}
 }
 
 Write-Host ""

@@ -6,9 +6,13 @@ __pycache__/
 
 # Engine binaries and other large tools (download separately, see README)
 tools/godot/*.exe
+# Originator (WC/SC asset viewer + RLE shape decoder) is downloaded locally
+tools/originator/*.exe
+tools/originator/*.zip
 tools/blender-*/
 engine/
 demo/Godot.exe
+game/models/
 
 # Build output and screenshots
 dist/
@@ -18,7 +22,8 @@ shots/
 # libRealSpace reference checkout + build (local-only, never commit; original
 # SC.DAT must be supplied by the player at runtime, never stored here)
 tools/librealspace/
-tools/xr-simulator/
+# VR simulator archived for later use (DLLs etc.); never commit binaries.
+arkisto/vr/
 
 # Scratch files. tmp/ holds dumps with original game text: never commit those.
 tmp/*
@@ -35,3 +40,8 @@ docs/DEKOMPILU/*
 # helps compatibility work, never committed or distributed. Only the README.
 alkuperainen_purku/*
 !alkuperainen_purku/README.md
+
+# Extracted original Strike Commander assets: private testing/research only.
+# Never commit or distribute the game data; keep only the directory marker.
+assetit/*
+!assetit/README.md

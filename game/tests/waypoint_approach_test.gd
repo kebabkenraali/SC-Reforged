@@ -50,6 +50,10 @@ func _initialize() -> void:
 			print("FAIL approach %d advanced nav_index (%d -> %d) before the leg was flown" \
 				% [k + 1, before, f.nav_index])
 			failures += 1
+		f._update_nav()
+		if f.nav_index != before:
+			print("FAIL approach %d advanced nav_index during the flyby" % (k + 1))
+			failures += 1
 		var expected: float = 10000.0
 		if k == wps.size() - 1:
 			expected = 8000.0
@@ -93,6 +97,14 @@ func _initialize() -> void:
 		if f.approach_jump:
 			print("FAIL flyby did not end")
 			failures += 1
-		f.nav_index = k + 1
+		f._update_nav()
+		if f.nav_index != before:
+			print("FAIL route advanced before waypoint arrival: %d -> %d" % [before, f.nav_index])
+			failures += 1
+		f.player.global_position = target
+		f._update_nav()
+		if f.nav_index != before + 1:
+			print("FAIL waypoint arrival did not advance route: %d -> %d" % [before, f.nav_index])
+			failures += 1
 	print("waypoint_approach_test failures=", failures)
 	quit(failures)

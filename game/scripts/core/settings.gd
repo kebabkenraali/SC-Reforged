@@ -30,18 +30,22 @@ var ACTIONS := {
 	"next_waypoint": ["Fast travel to waypoint (F7)", [_key(KEY_F7), _button(JOY_BUTTON_RIGHT_STICK)]],
 	"autopilot_combat": ["AI pilot: fly & fight (F8)", [_key(KEY_F8), _button(JOY_BUTTON_LEFT_STICK)]],
 	"auto_land": ["Auto-landing at base (L)", [_key(KEY_L)]],
+	"radar_mode": ["Radar mode AIR/GROUND (G)", [_key(KEY_G), _button(JOY_BUTTON_DPAD_DOWN)]],
+	"radar_zoom": ["Radar range 10/20/40/80 km (T)", [_key(KEY_T)]],
 }
 
 var _cfg := ConfigFile.new()
 
 const DEFAULTS := {
 	"video": {"fullscreen": false, "vsync": true, "msaa": 2, "render_scale": 1.0,
-		"fov": 70.0, "shadows": true, "smooth_textures": true, "fog": true, "ssao": false, "modern_models": false},
+		"fov": 70.0, "shadows": true, "smooth_textures": true, "fog": true, "ssao": false,
+		"modern_models": false, "cockpit_style": 0},  # 0 = original 3D pit, 1 = photo F-16, 2 = rebuilt 3D F-16
 	"controls": {"invert_pitch": false, "mouse_flight": false, "mouse_sensitivity": 1.0,
 		"deadzone": 0.12},
 	"audio": {"volume": 0.8, "subtitles": true, "music_on": true, "music": 0.6},
 	"data": {"game_dir": ""},
 	"game": {"mode": 0},  # 0 = realistic, 1 = arcade
+	"cockpit": {"instrument_layout": {}},
 }
 
 ## Session-only override from --mode=arcade|realistic (not saved to disk).

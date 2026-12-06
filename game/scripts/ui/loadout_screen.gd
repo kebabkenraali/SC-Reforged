@@ -33,6 +33,13 @@ const HARDPOINTS_F16 := [
 ## the hardpoints that aircraft actually carries.
 const HARDPOINTS := {
 	"f16": HARDPOINTS_F16,
+	"f22": [
+		{"type": "bay", "side": -1, "pos": Vector2(-20, -35), "max": 3, "weapons": ["AMRAAM"]},
+		{"type": "bay", "side": 1, "pos": Vector2(20, -35), "max": 3, "weapons": ["AMRAAM"]},
+		{"type": "bay", "side": -1, "pos": Vector2(-12, -15), "max": 1, "weapons": ["SWINDERM", "SWINDERJ"]},
+		{"type": "bay", "side": 1, "pos": Vector2(12, -15), "max": 1, "weapons": ["SWINDERM", "SWINDERJ"]},
+		{"type": "gun", "side": 0, "pos": Vector2(0, -10), "max": 1, "weapons": ["VULCAN"]},
+	],
 	"mig29": [
 		{"type": "tip", "side": -1, "pos": Vector2(-110, -40), "max": 1, "weapons": ["SWINDERM", "AMRAAM"]},
 		{"type": "tip", "side": 1, "pos": Vector2(110, -40), "max": 1, "weapons": ["SWINDERM", "AMRAAM"]},
@@ -334,6 +341,8 @@ func _refresh_inventory_display() -> void:
 
 func _get_aircraft_profile() -> String:
 	var n := plane_model.to_upper()
+	if n.contains("F-22") or n.contains("F22"):
+		return "f22"
 	if n.contains("MIG29"):
 		return "mig29"
 	if n.contains("MIG21"):

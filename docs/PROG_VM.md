@@ -70,19 +70,21 @@ päätelty; **A** = avoin.
 | `92 id` | ehtolippu = osan tilabitti 0 (elossa) | V / T |
 | `93 id` | ehtolippu = osan tilabitti 1 (tuhottu: toiminnot estyvät sillä) | V / T |
 | `98 id` | ehtolippu = osa on maailmassa (entiteettiosoitin ≠ 0) | V |
-| `94 id`, `99 id` | moottorikutsuja osalle | A |
+| `94 id`, `99 id` | tuhoa osa (`sub_524EB` → `524B4`) | T |
 | `95 id` | ACC = 3D-etäisyys omistaja → osa, yksikkö 1000 ft, enintään 255 | V |
 | `96 id` | ACC = (osan korkeus ft − 2250) / 100, enintään 255 | V |
 | `97 n` | ACC = 3D-etäisyys omistaja → **SPOT n**, 1000 ft, enintään 255 | V |
 | `a0 k` | odota k sekuntia omistajan ajastimella (E = 1 odotuksen ajan) | V |
 | `a1`–`a5`, `a7`–`ac`, `b1`–`b5`, `bf` | omistajan toiminto, E = tila. Ilman omistajaa E = 0. Toiminto suoritetaan vain, jos omistaja on maailmassa eikä tuhottu | V (rakenne) |
 | `a1` nousu, `a2` lasku SPOTiin, `a3`/`a4`/`a5`/`ac` lento SPOTiin, `a7` hyökkäys, `a8` saattaa, `aa` seuraa, `ab` radioviesti | T |
-| `a9`, `b1`–`b5`, `bf` | toimintoja, merkitys avoin | A |
+| `a9`, `bf` | SPOT-position valmistelu kuten `a1`/`a5` → lento SPOTiin; dekompiloitu `sub_5305A` | T |
+| `b1` / `b2` | liity / irrota muodostelmaan (omistajan osataulukon indeksi) | T |
+| `b3`–`b5` | `sub_52DDB`/`52C9C`: expression-taulun merkinnän ratkaisu ja toiminnon aseet/omistaja | T |
 | `a6` | ei toimintoa tulkissa (reitin kuvaus, jota käytetään muualla) | V |
 | `b6`/`b7`, `b8`/`b9 id` | aseta / tyhjennä osan tilabitti 0x10 / 0x20 | V / A (merkitys) |
 | `be id` | aja toimintofunktion esikäsittely osalle; oma toiminto puuttuu | V / A |
-| `c0 k` | moottorikutsu | A |
-| `d0 k` | globaali tavu = k (65 käyttöä) | V / A (merkitys) |
+| `c0 k` | `sub_53504`: 9 tavun merkintätaulukon mukainen äänimerkki (`Music.play`) | T |
+| `d0 k` | globaali tavu = k (65 käyttöä); oletus 1 | V / A (merkitys) |
 
 ## Mikä muuttui remakessa (17.11.2026)
 

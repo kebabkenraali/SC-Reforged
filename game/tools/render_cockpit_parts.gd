@@ -11,7 +11,7 @@ const Instruments := preload("res://scripts/game/cockpit_instruments.gd")
 
 const OUT := "res://../shots/instruments"
 
-# lrs = libRealSpace-style position from CockpitInstruments.LAYOUT,
+# lrs = libRealSpace-style position from CockpitInstruments.LAYOUT_BASE,
 # w = orthographic view width in cockpit world units, px = output resolution.
 const PARTS := {
 	"raws":  { "lrs": Vector3(6.15, -1.915, -1.625), "w": 3.3, "px": Vector2i(512, 576) },
@@ -67,7 +67,7 @@ func _initialize() -> void:
 			if child.name.begins_with("blip"):
 				var i := int(child.name.substr(4))
 				if i < 4:
-					child.position = inst._pos(Instruments.LAYOUT["mfd_r"]) + Vector3(bx[i], by[i], 0.3)
+					child.position = inst._pos(Instruments.LAYOUT_BASE["mfd_r"]) + Vector3(bx[i], by[i], 0.3)
 					child.material_override.albedo_color = Color(1.0, 0.3, 0.25) if i < 3 else Color(0.4, 1.0, 1.0)
 				else:
 					child.visible = false

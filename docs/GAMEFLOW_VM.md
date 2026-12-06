@@ -59,7 +59,7 @@ Varmuus: **V** = luettu käsittelijästä; **T** = rakenne varma, pelimerkitys p
 | `0d n` | 93 | seuraava vaihe = n | V | ✓ |
 | `0e` | 0 | lennä ilman latausruutua | V | ✓ (17.11.) |
 | `0f` | 29 | siirry seuraavaan vaiheeseen | V | ✓ |
-| `10` / `11` | 54 / 54 | tallennus / lataus | V | tallennus automaattinen |
+| `10` / `11` | 54 / 54 | tallennus / lataus | V | ✓ (11 = `load_saved()`) |
 | `12 n` | 12 | kuljetusanimaatio n | V | ✓ |
 | `13` | 54 | tappotaulu (moduuli 4b32) | T | viesti (pelaajan pudotukset) |
 | `14`/`15` | 20 / 6 | ehto: viimeisin vastaus kyllä / ei | V | ✓ |
@@ -76,7 +76,7 @@ Varmuus: **V** = luettu käsittelijästä; **T** = rakenne varma, pelimerkitys p
 | `21 n` | 0 | n seuraavaa ehtoa, kaikkien tosia | V | ✓ |
 | `22 n` | 94 | kirjanpitotapahtuma n (`FORM STAT / CHNG`, ks. Talous) | V | ✓ |
 | `23` | 0 | ehto, aina epätosi (alkuperäisen bugi) | V | ✓ |
-| `24` | 27 | jos edellisellä lennolla menetettiin kone: musiikki 8 ja keskustelu 252 (tai 253, kun `+0xf8` = 2) | V | ✓ (252) |
+| `24` | 27 | jos edellisellä lennolla menetettiin kone: musiikki 8 ja keskustelu 252 (tai 253, kun `+0xf8` = 2) | V | ✓ (252 / 253) |
 | `25` | 7 | ehto: edellisen lennon tehtävärekisteri 2 ≠ 0 | V | ✓ |
 | `26 n` | 18 | äänimoduulin asetus n (vaiheiden alussa: 1, 2, 3 sijainnin mukaan) | V / A | – |
 | `27`–`29` / `2a` | 0 | ehdot: tehtävärekisterit 3–5 ≠ 0 / kenttä `+0x3d6` (lähde avoin) | V | ✓ / epätosi |
@@ -174,7 +174,9 @@ ajoissa ruutu sulkeutuu itsestään. Testit: `campaign_test.gd`.
 
 ## Avoinna
 
-- Asevaraston kulutus lennolla (`WPNS`) ja latausruudun kytkentä varastoon.
-- Kokonaispisteet (`SCOR`) ja siipimiesten kuolema (`DIED`).
+- ~~Asevaraston kulutus lennolla (`WPNS`)~~ ja ~~kokonaispisteet (`SCOR`)~~ /
+  ~~siipimiesten kuolema (`DIED`)~~: toteutettu `campaign_report()` →
+  `apply_report()` (26.11.2026); `WPNS` korvaa varaston, `SCOR` lisää pisteet
+  ja `DIED` merkitsee siipimiehet.
 - Tappotaulun päivitysanimaatio (`1a`; nyt sama taulu) ja ruutujen äänet.
 - `26 n`:n äänimerkitys, `16 n`:n argumentti, kenttien `+0xf8` ja `+0x3d6` merkitys.

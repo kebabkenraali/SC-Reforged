@@ -56,6 +56,11 @@ const MAX_DEPTH := 16
 ## Ops the original hands to the owner's action routine (0x56499).
 const ACTIONS := [0xa1, 0xa2, 0xa3, 0xa4, 0xa5, 0xa7, 0xa8, 0xa9, 0xaa, 0xab, 0xac,
 	0xb1, 0xb2, 0xb3, 0xb4, 0xb5, 0xbf]
+## Decompiled action dispatcher (STRIKE.EXE 0x56499) groups:
+## 0xa9/0xbf use the same SPOT-position preparation as 0xa1/0xa5.
+## 0xb1/0xb2 read the owner's part slot array and set/clear its formation link.
+const SPOT_ACTIONS := [0xa3, 0xa4, 0xa5, 0xa9, 0xac, 0xbf]
+const FORMATION_ACTIONS := [0xb1, 0xb2]
 const LESS := 1
 const EQUAL := 2
 const GREATER := 4
@@ -64,25 +69,43 @@ const GREATER := 4
 ## Runs one tick of a program for one owner. `key` identifies the owner
 ## (part id >= 0, or a negative id for scene / mission-wide programs);
 ## `host` provides the world (see flight_scene.gd "host interface").
-static func run(code: Array, key: int, host) -> void:
+static func run(code: Array, key: int, host, stop_on_busy := false, program_id := -1) -> void:
 	if code.is_empty():
 		return
-	var st: Dictionary = host.vm_state(key) if host.has_method("vm_state") else {}
+	var root_code: Array = code
+	var state_program_id: int = program_id if program_id >= 0 else code.hash()
+	var st: Dictionary
+	if host.has_method("vm_state_for_program"):
+		st = host.vm_state_for_program(key, state_program_id)
+	else:
+		st = host.vm_state(key) if host.has_method("vm_state") else {}
 	if st.is_empty():
-		st.merge({"acc": 0, "e": 0, "cond": 0})
-	var frames := []              # call stack: [code, pc]
-	var pc := 0
+		st.merge({"acc": 0, "e": 0, "cond": 0, "pc": 0, "frames": [], "code": root_code, "completed": false})
+	if int(st.get("code_hash", -1)) != root_code.hash():
+		st["code_hash"] = root_code.hash()
+		st["pc"] = 0
+		st["frames"] = []
+		st["code"] = root_code
+		st["completed"] = false
+	if bool(st.get("completed", false)):
+		return
+	var frames: Array = st.get("frames", [])  # call stack: [code, pc]
+	var pc: int = int(st.get("pc", 0))
+	code = st.get("code", root_code)
 	var steps := 0
+	var paused := false
 	while steps < MAX_STEPS:
 		steps += 1
 		if pc >= code.size():
 			# Ran off the end: same as a return.
 			if frames.is_empty():
+				_reset_run_state(st, root_code, stop_on_busy)
 				return
 			var f: Array = frames.pop_back()
 			code = f[0]
 			pc = f[1]
 			continue
+		var instruction_pc: int = pc
 		var op: int = code[pc][0]
 		var arg: int = code[pc][1]
 		pc += 1
@@ -93,6 +116,7 @@ static func run(code: Array, key: int, host) -> void:
 		match op:
 			0x00, 0x01:
 				if frames.is_empty():
+					_reset_run_state(st, root_code, stop_on_busy)
 					return
 				var f: Array = frames.pop_back()
 				code = f[0]
@@ -105,6 +129,7 @@ static func run(code: Array, key: int, host) -> void:
 					code = sub
 					pc = 0
 			0x04:
+				_reset_run_state(st, root_code, true)
 				return
 			0x08:
 				pass
@@ -189,6 +214,10 @@ static func run(code: Array, key: int, host) -> void:
 			0x95, 0x96, 0x97:
 				st.acc = host.vm_measure(key, op, arg)
 			0x94, 0x99, 0xc0, 0xd0, 0xb6, 0xb7, 0xb8, 0xb9, 0xbe:
+				if op in [0x94, 0x99] and host.has_method("vm_destroy"):
+					# Decompiled sub_524EB/524B4: clear "alive" (bit 0), set
+					# "destroyed" (bit 1) and run the engine kill effect.
+					host.vm_destroy(arg)
 				if host.has_method("vm_global"):
 					host.vm_global(op, arg)
 			0xa0:
@@ -200,10 +229,33 @@ static func run(code: Array, key: int, host) -> void:
 							host.vm_message(key, arg)
 							st.e = 0
 						else:
+							# B3-B5 resolve a target through the expression table
+							# (sub_52DDB) and hand it to the action dispatcher.
+							if op in [0xb3, 0xb4, 0xb5] and host.has_method("vm_prepare_action"):
+								host.vm_prepare_action(key, op, arg, extra)
 							host.vm_action(key, op, arg, extra)
 							st.e = 0 if host.vm_action_done(key) else 1
 					else:
 						st.e = 0
+					# E != 0 means the action is still running: the original
+					# stops the tick here. Without this the whole route block
+					# (A1, A5, AB, A2) fires in one tick and the player never
+					# actually flies the scripted legs.
+					if stop_on_busy and st.e != 0:
+						pc = instruction_pc
+						paused = true
+						break
+	if paused or steps >= MAX_STEPS:
+		st["pc"] = pc
+		st["frames"] = frames
+		st["code"] = code
+
+
+static func _reset_run_state(st: Dictionary, root_code: Array, completed := false) -> void:
+	st["pc"] = 0
+	st["frames"] = []
+	st["code"] = root_code
+	st["completed"] = completed
 
 
 ## Forward search for "08 label" from `from` to the end of the block.

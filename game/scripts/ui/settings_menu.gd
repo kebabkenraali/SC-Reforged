@@ -50,6 +50,8 @@ func _video_tab() -> Control:
 	_check(g, "Atmospheric haze", "video", "fog")
 	_check(g, "SSAO", "video", "ssao")
 	_check(g, "Smooth textures (off = original pixels)", "video", "smooth_textures")
+	_option(g, "Cockpit", "video", "cockpit_style",
+		[["Original 3D", 0], ["F-16 photo cockpit", 1], ["F-16 3D rebuild", 2]])
 	return g.get_parent().get_parent()
 
 

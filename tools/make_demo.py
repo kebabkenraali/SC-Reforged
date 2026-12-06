@@ -53,7 +53,7 @@ def main():
     shutil.copy2(ENGINE, os.path.join(OUT, 'engine'))
     game = os.path.join(ROOT, 'game')
     shutil.copytree(game, os.path.join(OUT, 'game'),
-                    ignore=shutil.ignore_patterns('tests', '.godot', '*.tmp'))
+                    ignore=shutil.ignore_patterns('tests', '.godot', 'models', '*.tmp'))
     open(os.path.join(OUT, 'game', 'demo.cfg'), 'w').write('; demo build: ends after the first campaign mission\n')
     open(os.path.join(OUT, 'Kaynnista demo.bat'), 'w', newline='').write(BAT)
     open(os.path.join(OUT, 'LUEMINUT.txt'), 'w', encoding='utf-8', newline='\r\n').write(README)

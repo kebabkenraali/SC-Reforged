@@ -116,9 +116,10 @@ void fragment() {
 
 
 func play() -> void:
-	print("CUTSCENE_VM: play() number=%d" % number)
 	if file == "":
 		file = "mid%d" % number
+	# The old log always printed the default number=1 even for est/trans shots.
+	print("CUTSCENE_VM: play() file=%s number=%d" % [file, number])
 	print("CUTSCENE_VM: loading %s" % (DIR + file + ".json"))
 	var f := FileAccess.open(DIR + file + ".json", FileAccess.READ)
 	if not f:
@@ -139,7 +140,7 @@ func play() -> void:
 			finished.emit()
 			return
 	else:
-		print("CUTSCENE_VM: parsed as %s" % result.get_type())
+		print("CUTSCENE_VM: parsed as %s" % type_string(typeof(result)))
 		finished.emit()
 		return
 	# The recorded story timelines contain a "music" op, but establishing

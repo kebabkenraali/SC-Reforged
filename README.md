@@ -53,6 +53,12 @@ The project can be edited in the Godot editor: `Avaa_editori.bat`.
   pitch ladder, flight-path marker, target boxes with ranges, PULL UP warning.
   Original-scheme markers: FOE = amber box, friend = box with the IFF "X"
   (manual pp. 60), IN RNG / R n.m / C knots readouts on missile lock.
+- **Cockpit instruments** (original pit and 3D rebuild): HUD on the glass,
+  left/right MFDs, round radar scope with AIR/GROUND modes and 10/20/40/80 km
+  zoom, RWR threat display, ICP/UFC keypad, ANN caution panel (master
+  caution, fire, engine, hydraulics, missile), standby ALT/KTS gauges,
+  weapon/sensor status with fuel, hull, ECM and countermeasures, stores and
+  radio messages. Fuel is simulated and drains with throttle/afterburner.
 - **Cameras**: chase, cockpit and free orbit (right mouse button + wheel),
   adjustable FOV, and a scripted **flyby cutaway** whenever a waypoint is
   reached (cancelled by any camera cycle).
@@ -163,6 +169,8 @@ save is separate (`user://demo_campaign.json`).
 | Cannon | Space / mouse left | A |
 | Cycle weapon mode (AIR / AGM / BOMB) | V | dpad up |
 | Fire weapon (missile / AGM / bomb) | R | LB |
+| Radar mode AIR / GROUND | G | dpad down |
+| Radar range 10/20/40/80 km | T | |
 | Countermeasures (flare/chaff) | F | B |
 | Brakes | B | X |
 | Next waypoint (jump) | (configurable) | |
@@ -173,6 +181,21 @@ save is separate (`user://demo_campaign.json`).
 
 Taking off from the runway: full throttle (Shift) and pull the nose up (S) at
 about 130 knots (70 m/s).
+
+## Cockpit modes
+
+The F-16 offers the original cockpit, a live-instrument 3D rebuild, and a
+photo-based cockpit shell. Launch from the project root with the bundled Godot
+executable:
+
+```powershell
+.\tools\godot\Godot_v4.7.2-stable_win64.exe --path game -- --cockpit=3d
+.\tools\godot\Godot_v4.7.2-stable_win64.exe --path game -- --cockpit=photo
+```
+
+Press `C` to cycle camera views. The photo mode uses the generated panel
+texture at `game/textures/f16_cockpit_panel.png`; it is a project asset, not
+original Strike Commander artwork.
 
 ## Structure
 

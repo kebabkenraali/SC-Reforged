@@ -12,19 +12,36 @@ func _initialize() -> void:
 		sc.auto_mount()
 	var Music = root.get_node("Music")
 	var VM = load("res://scripts/ui/cutscene_vm.gd")
-
 	# Every recorded story cut-scene has its own music op.
-	for n in [1, 2, 3, 5, 12, 14, 15, 16, 17, 20]:
+	var cutscene_dir := DirAccess.open("res://data/cutscenes")
+	var story_ids: Array[int] = []
+	if cutscene_dir == null:
+		print("FAIL cannot enumerate recorded cut-scene timelines")
+		failures += 1
+	else:
+		for filename in cutscene_dir.get_files():
+			var basename := filename.get_basename()
+			if basename.begins_with("mid") and basename.substr(3).is_valid_int():
+				story_ids.append(int(basename.substr(3)))
+	story_ids.sort()
+	if story_ids.is_empty():
+		print("FAIL no recorded story timelines found")
+		failures += 1
+	for n in story_ids:
 		var f := FileAccess.open("res://data/cutscenes/mid%d.json" % n, FileAccess.READ)
 		if f == null:
+			print("FAIL cannot open mid", n)
+			failures += 1
 			continue
 		var data = JSON.parse_string(f.get_as_text())
 		f.close()
 		if not (data is Dictionary):
+			print("FAIL mid", n, " is not valid JSON object")
+			failures += 1
 			continue
 		var has_music := false
 		for op in data.get("ops", []):
-			if op[1] == "music":
+			if op is Array and op.size() > 1 and op[1] == "music":
 				has_music = true
 				break
 		if not has_music:

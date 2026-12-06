@@ -4,8 +4,12 @@
 ## Automation (used for testing): pass after "--"
 ##   --auto=flight|viewer|menu  --map=CANYON  --plane=OBJECTS/F-16DES.IFF
 ##   --auto=campaign (new) | --auto=continue  --tactical (play Tactical Operations / GAMEFLO2.IFF)
+##   --campaign_auto: unattended campaign: auto-click base screens, fly every
+##     mission with --autopilot and advance through all stages (headless)
 ##   --conv=N (play conversation N)  --story=N (cut-scene MIDn)  --shot_scene=N (establishing shot N)  --transport=N
 ##   --mission=MISSIONS/MISN-10A.IFF  --spawn_area=2  --log  --autopilot  --endless_ammo  --kill_enemies (cheat)  --god (invincible; also --godmode/--invincible) --no_enemies (no hostile aircraft/defences)  --bomb_run  --debrief=2  --approach  --model=OBJECTS/MIG29.IFF  --cam=0..3  --frames=120  --shot=C:/path.png
+##   --cockpit=photo: flat F-16 cockpit from a CC BY 2.0 photo
+##   --cockpit=3d: completely rebuilt F-16 virtual cockpit (pure 3D, live MFDs)
 ##   --fasttravel / --approachjump: F7 repositions the player and friendly aircraft 10 km before each waypoint
 extends Node
 
@@ -25,6 +29,7 @@ var campaign
 var _tactical_start := false    # --tactical: play Tactical Operations (GAMEFLO2.IFF)
 var vr_requested := false       # --vr: whole game runs in the headset
 var sbs_mode := false           # --sbs: stereo everywhere, flat UI as a large world panel
+var cockpit_style := "original" # --cockpit=photo: flat F-16 photo cockpit instead of original 3D pit
 var vr_available := false       # OpenXR interface initialized
 var vr_active := false          # XR viewport enabled (whole session in VR mode)
 var active_flight: Node = null  # flight scene currently on screen
@@ -40,6 +45,7 @@ var vr_hud: Control = null            # flight HUD moved into the XR layer
 var _vr_pressed := false
 var _vr_uv := Vector2(-1.0, -1.0)
 var _vr_slow_frames := 0        # watchdog: runtime not delivering frames
+var _campaign_flight_start_ms := 0  # per-flight watchdog for --campaign_auto
 var _base                       # base screen kept (hidden) while a campaign mission is flown
 var args := {}
 var _frames_left := -1
@@ -66,6 +72,7 @@ func _ready() -> void:
 		if kv[0].is_empty():
 			continue
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	_refresh_cockpit_style()
 	if args.has("mode"):
 		var m := str(args["mode"]).to_lower()
 		if m == "arcade" or m == "realistic":
@@ -108,12 +115,25 @@ func _ready() -> void:
 		_frames_left = int(args.get("frames", "90"))
 
 
+func _refresh_cockpit_style() -> void:
+	var style_idx := int(Settings.get_value("video", "cockpit_style", 0))
+	var default_style := "original"
+	if style_idx == 1:
+		default_style = "photo"
+	elif style_idx == 2:
+		default_style = "3d"
+	cockpit_style = str(args.get("cockpit", default_style)).to_lower()
+
+
 ## VR mode (--vr): the whole game runs in the headset. Flight is true stereo;
 ## flat 2D screens are rendered by a SubViewport into an OpenXR composition
 ## layer quad in front of the head (Godot's plain 2D canvas does not work in XR).
 func _init_vr() -> void:
 	sbs_mode = args.has("sbs")
-	vr_requested = args.has("vr") or sbs_mode
+	# A VR build has game/vr_build=true in its project.godot; a flat build never
+	# has it, so a plain desktop launch touches no XR interface at all.
+	var vr_build := bool(ProjectSettings.get_setting("game/vr_build", false))
+	vr_requested = args.has("vr") or sbs_mode or vr_build
 	if not vr_requested:
 		return
 	var iface = XRServer.find_interface("OpenXR")
@@ -229,7 +249,7 @@ func _set_vr(active: bool) -> void:
 		if vr_panel_bezel != null and is_instance_valid(vr_panel_bezel):
 			vr_panel_bezel.visible = not sbs_mode and not active
 		if sbs_panel != null and is_instance_valid(sbs_panel):
-			sbs_panel.visible = not active
+			sbs_panel.visible = sbs_mode
 		if ui_viewport != null:
 			var asp := float(ui_viewport.size.y) / float(ui_viewport.size.x)
 			if active:
@@ -362,6 +382,8 @@ func show_setup() -> void:
 
 
 func show_menu() -> void:
+	if _base != null:
+		_tactical_start = false
 	_drop_base()
 	var m = MainMenu.new()
 	m.start_flight.connect(start_flight)
@@ -426,12 +448,15 @@ func _fly_campaign_mission(file: String) -> void:
 	_base.visible = false
 	_base.process_mode = Node.PROCESS_MODE_DISABLED
 	_set_vr(true)   # init OpenXR before the rig builds its XR nodes
+	_refresh_cockpit_style()
 	var f = FlightScene.new()
 	f.mission_file = file
 	f.campaign_mode = true
+	f.cockpit_style = cockpit_style
 	f.campaign = campaign  # Pass campaign for loadout access
 	f.camera_mode = int(args.get("cam", "0"))
 	f.vr_active = vr_active
+	f.sbs_mode = sbs_mode
 	# Testing flags also apply to campaign flights (headless autopilot runs).
 	f.autopilot = args.has("autopilot")
 	f.endless_ammo = args.has("endless_ammo") or args.has("infinite_ammo") or args.has("autopilot")
@@ -468,8 +493,10 @@ func _drop_base() -> void:
 
 func start_flight(area: String, plane: String, mission := "") -> void:
 	_set_vr(true)   # init OpenXR before the rig builds its XR nodes
+	_refresh_cockpit_style()
 	var f = FlightScene.new()
 	f.area = area
+	f.cockpit_style = cockpit_style
 	f.plane_model = plane
 	f.mission_file = mission
 	f.spawn_area = int(args.get("spawn_area", "-1"))
@@ -481,6 +508,7 @@ func start_flight(area: String, plane: String, mission := "") -> void:
 	f.no_enemies = args.has("no_enemies")
 	f.god_mode = args.has("god") or args.has("godmode") or args.has("invincible")
 	f.vr_active = vr_active
+	f.sbs_mode = sbs_mode
 	f.debrief_after = float(args.get("debrief", "-1"))
 	f.approach = args.has("approach")
 	f.auto_land_test = args.has("autoland")
@@ -539,19 +567,55 @@ func _place_vr_panel() -> void:
 		return
 
 
-func _vr_ui_pointer() -> void:
+func _sbs_panel_intersects_ray(origin: Vector3, direction: Vector3) -> Vector2:
+	if sbs_panel == null or not is_instance_valid(sbs_panel) or sbs_panel.mesh == null:
+		return Vector2(-1.0, -1.0)
+	var quad := sbs_panel.mesh as QuadMesh
+	if quad == null or quad.size.x <= 0.0 or quad.size.y <= 0.0:
+		return Vector2(-1.0, -1.0)
+	var transform := sbs_panel.global_transform
+	if is_zero_approx(transform.basis.determinant()):
+		return Vector2(-1.0, -1.0)
+	var local_origin: Vector3 = transform.affine_inverse() * origin
+	var local_direction: Vector3 = transform.basis.inverse() * direction
+	if is_zero_approx(local_direction.z):
+		return Vector2(-1.0, -1.0)
+	var distance := -local_origin.z / local_direction.z
+	if distance < 0.0:
+		return Vector2(-1.0, -1.0)
+	var hit: Vector3 = local_origin + local_direction * distance
+	var uv := Vector2(hit.x / quad.size.x + 0.5, 0.5 - hit.y / quad.size.y)
+	if uv.x < 0.0 or uv.x > 1.0 or uv.y < 0.0 or uv.y > 1.0:
+		return Vector2(-1.0, -1.0)
+	return uv
+
+
+func _vr_ui_pointer(trigger_pressed_override: Variant = null) -> void:
 	if not vr_active or vr_layer == null or vr_pointer == null or ui_viewport == null:
 		return
 	_place_vr_panel()
 	var win := get_viewport()
 	if win != null and ui_viewport.size != win.size:
 		ui_viewport.size = win.size
-		vr_layer.quad_size = Vector2(1.9, 1.9 * float(win.size.y) / float(win.size.x))
+		var aspect := float(win.size.y) / float(win.size.x)
+		vr_layer.quad_size = Vector2(1.9, 1.9 * aspect)
+		if sbs_mode and sbs_panel != null and sbs_panel.mesh is QuadMesh:
+			(sbs_panel.mesh as QuadMesh).size = Vector2(4.5, 4.5 * aspect)
 	if current is FlightScene:
 		return
 	var t: Transform3D = vr_pointer.global_transform
-	var uv: Vector2 = vr_layer.intersects_ray(t.origin, -t.basis.z)
+	var uv: Vector2
+	if sbs_mode:
+		uv = _sbs_panel_intersects_ray(t.origin, -t.basis.z)
+	else:
+		uv = vr_layer.intersects_ray(t.origin, -t.basis.z)
 	if uv.x < 0.0 or uv.y < 0.0:
+		if _vr_pressed and _vr_uv.x >= 0.0 and _vr_uv.y >= 0.0:
+			var release := InputEventMouseButton.new()
+			release.button_index = MOUSE_BUTTON_LEFT
+			release.pressed = false
+			release.position = _vr_uv * Vector2(ui_viewport.size)
+			ui_viewport.push_input(release)
 		_vr_pressed = false
 		_vr_uv = Vector2(-1.0, -1.0)
 		return
@@ -560,6 +624,8 @@ func _vr_ui_pointer() -> void:
 	if vr_cursor != null:
 		vr_cursor.position = pos - Vector2(15, 15)
 	var pressed := vr_pointer.is_button_pressed("trigger_click")
+	if trigger_pressed_override != null:
+		pressed = bool(trigger_pressed_override)
 	if uv != _vr_uv:
 		var motion := InputEventMouseMotion.new()
 		motion.position = pos
@@ -636,8 +702,45 @@ func _headless_tick() -> void:
 	if now >= _hl_next_status_ms:
 		_hl_next_status_ms = now + int(float(args.get("status", "2")) * 1000.0)
 		_headless_status(f)
+	if args.has("campaign_auto"):
+		if f != null and not f.has_meta("hl_started"):
+			f.set_meta("hl_started", true)
+			_campaign_flight_start_ms = now
+		elif f == null:
+			_campaign_flight_start_ms = 0
+		if f != null and not f.mission_over and _campaign_flight_start_ms > 0 \
+				and now - _campaign_flight_start_ms > 180000:
+			# A mission the autopilot cannot finish must not block the whole
+			# campaign run: force a failed result so stage progression continues.
+			print("HEADLESS: CAMPAIGN FLIGHT TIMEOUT stage=%d - forcing failed" % campaign.stage)
+			f.set_meta("hl_reported", true)
+			get_tree().paused = false
+			f.mission_result.emit(false)
 	if f != null and f.mission_over:
-		_headless_finish(f)
+		if args.has("campaign_auto"):
+			# Let base_screen.fly_mission() receive flight_done and advance the
+			# campaign; a normal headless run would quit on the first flight.
+			if not f.has_meta("hl_reported"):
+				f.set_meta("hl_reported", true)
+				_headless_status(f)
+				print("HEADLESS: CAMPAIGN FLIGHT OVER stage=%d/%d" % [
+					campaign.stage if campaign != null else -1,
+					campaign.gameflow().stages.size() if campaign != null else -1])
+				# The debrief's Main-menu button is what normally emits
+				# mission_result; in an unattended run nothing clicks it.
+				var rep := {}
+				for n in f.find_children("*", "", true, false):
+					if "report" in n and n.report is Dictionary and not n.report.is_empty():
+						rep = n.report
+						break
+				get_tree().paused = false
+				f.mission_result.emit(rep.get("result", "") == "success")
+		else:
+			_headless_finish(f)
+	elif args.has("campaign_auto") and _campaign_complete():
+		print("HEADLESS: CAMPAIGN COMPLETE stage=%d/%d game_over=%d" % [
+			campaign.stage, campaign.gameflow().stages.size(), campaign.game_over])
+		_headless_quit(0)
 	elif _hl_max_frames > 0 and _hl_frames >= _hl_max_frames:
 		_headless_status(f)
 		print("HEADLESS: frame budget reached (%d frames)" % _hl_frames)
@@ -646,6 +749,16 @@ func _headless_tick() -> void:
 		_headless_status(f)
 		printerr("HEADLESS: timeout after %d frames" % _hl_frames)
 		_headless_quit(4)
+
+
+## Last stage reached / game over / no more flights: the campaign is done.
+func _campaign_complete() -> bool:
+	if campaign == null or campaign.busy or _flight_scene() != null:
+		return false
+	if campaign.game_over != 0:
+		return true
+	var gf = campaign.gameflow()
+	return gf != null and campaign.stage >= gf.stages.size() - 1
 
 
 func _flight_scene() -> Node:

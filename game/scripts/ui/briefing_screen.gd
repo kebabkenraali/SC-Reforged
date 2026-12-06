@@ -1,0 +1,182 @@
+## Structured mission briefing shown after the fixer's briefing conversation
+## and before the weapon loadout. Every field is read from the mission data
+## itself (NAME / INFO / AREA / MSGS / PART / the player route block) and from
+## the campaign state (wingman) - no hardcoded briefing text.
+##
+## Payment note: the original computes the fee at runtime (mission register 1
+## in the mission script, paid after the flight), so it is shown in the
+## debrief rather than invented here.
+extends Control
+
+const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+
+signal continue_requested
+signal back_requested
+## Emitted by both buttons: true = continue to the loadout, false = back.
+signal closed(go: bool)
+
+var mission_file := ""
+var campaign = null
+var data := {}
+
+
+## Pure data builder (also used by the tests without the UI).
+static func build(mission, campaign) -> Dictionary:
+	var out := {
+		"title": mission.name if mission.name != "" else mission.file.get_file().get_basename(),
+		"file": mission.file,
+		"area": mission.area,
+		"info": mission.info,
+		"messages": [],
+		"nav": [],
+		"enemies": [],
+		"friendlies": [],
+		"wingman": String(campaign.wingman) if campaign != null else "",
+	}
+	for m in mission.messages:
+		out.messages.append(String(m))
+	var player = mission.player_part()
+	var player_side: int = int(player.side) if player != null else 1
+	var nav: Array = mission.flight_nav_plan()
+	var prev = null
+	for i in nav.size():
+		var wp: Dictionary = nav[i]
+		var leg_nm := 0.0
+		if prev != null:
+			leg_nm = Vector2(wp.pos.x - prev.x, wp.pos.z - prev.z).length() / 1852.0
+		out.nav.append({"label": String(wp.get("label", "WP %d" % (i + 1))),
+			"leg_nm": leg_nm, "radius_km": float(wp.get("radius", 0.0)) / 1000.0})
+		prev = wp.pos
+	var tally_enemy := {}
+	var tally_own := {}
+	for part in mission.parts:
+		var model := String(part.model)
+		if int(part.side) == player_side:
+			if player == null or int(part.id) != int(player.id):
+				tally_own[model] = int(tally_own.get(model, 0)) + 1
+		else:
+			tally_enemy[model] = int(tally_enemy.get(model, 0)) + 1
+	out.enemies = _tally_rows(tally_enemy)
+	out.friendlies = _tally_rows(tally_own)
+	return out
+
+
+static func _tally_rows(tally: Dictionary) -> Array:
+	var rows := []
+	var keys: Array = tally.keys()
+	keys.sort()
+	for k in keys:
+		rows.append("%d x %s" % [tally[k], String(k)])
+	return rows
+
+
+func setup(camp, file: String) -> void:
+	campaign = camp
+	mission_file = file
+	var mission = SCData.mission(mission_file)
+	data = build(mission, campaign) if mission != null else {}
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var bg := ColorRect.new()
+	bg.color = Color(0.02, 0.05, 0.03, 0.94)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 48)
+	margin.add_theme_constant_override("margin_right", 48)
+	margin.add_theme_constant_override("margin_top", 28)
+	margin.add_theme_constant_override("margin_bottom", 20)
+	add_child(margin)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	margin.add_child(col)
+
+	var title := Label.new()
+	title.text = "MISSION BRIEFING"
+	title.add_theme_font_size_override("font_size", 26)
+	title.add_theme_color_override("font_color", UiTheme.ACCENT)
+	col.add_child(title)
+	var sub := Label.new()
+	sub.text = "%s  -  %s" % [data.get("title", mission_file), data.get("area", "")]
+	sub.add_theme_font_size_override("font_size", 20)
+	col.add_child(sub)
+	if String(data.get("info", "")) != "":
+		var info := Label.new()
+		info.text = String(data.info)
+		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(info)
+
+	var grid := HBoxContainer.new()
+	grid.add_theme_constant_override("separation", 40)
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(grid)
+	grid.add_child(_section("NAV ROUTE", _nav_lines()))
+	grid.add_child(_section("OPPOSITION", data.get("enemies", [])))
+	grid.add_child(_section("FRIENDLY FORCES", _friendly_lines()))
+	grid.add_child(_section("MISSION MESSAGES", _message_lines()))
+
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_END
+	buttons.add_theme_constant_override("separation", 16)
+	col.add_child(buttons)
+	var back := Button.new()
+	back.text = "Back to base"
+	back.pressed.connect(func():
+		back_requested.emit()
+		closed.emit(false))
+	buttons.add_child(back)
+	var go := Button.new()
+	go.text = "To weapon loadout"
+	go.pressed.connect(func():
+		continue_requested.emit()
+		closed.emit(true))
+	buttons.add_child(go)
+
+
+func _section(heading: String, rows: Array) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var h := Label.new()
+	h.text = heading
+	h.add_theme_font_size_override("font_size", 18)
+	h.add_theme_color_override("font_color", UiTheme.ACCENT)
+	box.add_child(h)
+	for r in rows:
+		var l := Label.new()
+		l.text = String(r)
+		l.add_theme_font_size_override("font_size", 16)
+		box.add_child(l)
+	return box
+
+
+func _message_lines() -> Array:
+	var rows := []
+	var msgs: Array = data.get("messages", [])
+	for i in mini(msgs.size(), 14):
+		rows.append(String(msgs[i]).substr(0, 72))
+	if msgs.size() > 14:
+		rows.append("(+%d more in the mission)" % (msgs.size() - 14))
+	return rows
+
+
+func _nav_lines() -> Array:
+	var rows := []
+	var nav: Array = data.get("nav", [])
+	for i in nav.size():
+		var wp: Dictionary = nav[i]
+		var leg := ""
+		if i > 0:
+			leg = "  (+%.1f NM)" % float(wp.leg_nm)
+		rows.append("NAV %d  %s%s" % [i + 1, String(wp.label), leg])
+	return rows
+
+
+func _friendly_lines() -> Array:
+	var rows: Array = data.get("friendlies", []).duplicate()
+	if String(data.get("wingman", "")) != "":
+		rows.append(0)
+		rows[rows.size() - 1] = "Wingman: %s" % String(data.wingman)
+	return rows

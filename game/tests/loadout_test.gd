@@ -61,5 +61,10 @@ func _initialize() -> void:
 	if got.size() != 1 or int(got[0].get("VULCAN", 0)) <= 0:
 		print("FAIL gun-only flight was rejected")
 		failures += 1
+	s.setup_for_mission(null, "OBJECTS/F-22DES.IFF", inv)
+	if s._profile != "f22" or s._free_slots("AMRAAM") != 6 \
+			or s._free_slots("SWINDERM") != 2 or s._free_slots("MK82") != 0:
+		print("FAIL F-22 profile does not expose its compatible stations: ", s._hardpoints)
+		failures += 1
 	print("loadout_test failures=", failures)
 	quit(failures)

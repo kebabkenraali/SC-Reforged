@@ -45,7 +45,7 @@ func _initialize() -> void:
 				print("FAIL ", name, " cockpit mesh has no surfaces")
 				failures += 1
 		# Pilot silhouette: two procedural legs hang below the pit for every
-		# aircraft (also those without an original 3D pit).
+		# aircraft, but stay out of the forward view until the pilot looks down.
 		if f.rig.pilot_node == null:
 			print("FAIL ", name, " pilot silhouette missing")
 			failures += 1
@@ -53,14 +53,23 @@ func _initialize() -> void:
 			print("FAIL ", name, " pilot silhouette should have 2 legs (got ",
 				f.rig.pilot_node.get_child_count(), ")")
 			failures += 1
-		elif not f.rig.pilot_node.visible:
-			print("FAIL ", name, " pilot silhouette not visible in cockpit view")
+		elif f.rig.pilot_node.visible:
+			print("FAIL ", name, " pilot silhouette visible in the forward cockpit view")
 			failures += 1
 		elif not has_original:
 			# Aircraft without a shipped cockpit get the procedural legs only.
 			if f.cockpit_model != null:
 				print("FAIL ", name, " invented a cockpit without original data")
 				failures += 1
+		if name == "F-16DES" and f.cockpit_instruments != null:
+			var original_stores: Dictionary = f.player.missiles.duplicate()
+			f.player.missiles = {"AMRAAM": 2, "MK82": 0}
+			f.cockpit_instruments._process(1.0 / 60.0)
+			var displayed_stores: Array[Dictionary] = f.cockpit_instruments.stores_display.weapons
+			if displayed_stores.size() != 1 or displayed_stores[0].name != "AMRAAM":
+				print("FAIL F-16 store display includes a weapon with no rounds: ", displayed_stores)
+				failures += 1
+			f.player.missiles = original_stores
 		var cam: Transform3D = f.rig.camera.global_transform
 		if not is_finite(cam.origin.x) or not is_finite(cam.origin.y) or not is_finite(cam.origin.z):
 			print("FAIL ", name, " cockpit camera has non-finite position")
