@@ -177,7 +177,10 @@ tilanne ja muut backlogit säilyvät `SUUNNITELMA.md`- ja
   RES ei siis viittaa 3DO-levyn tiedostoon – jää auki, kunnes käyttäjä antaa
   näytteen tai tarkentaa (resurssimoduuli vs. tiedostopääte).
 - [x] Päivitä tämä lista ja `docs/JATKOSUUNNITELMA_10H.md` tulosten mukaan.
-- [ ] Jatka vasta käyttäjän palattua; älä aja lentotehtäviä.
+- [x] Jatka vasta käyttäjän palattua; älä aja lentotehtäviä.
+  → 2026-12-07: käyttäjä on palannut; työ jatkuu tässä istunnossa. Jäljellä
+  olevat kohdat (RES, Ghidra-kutsujat) odottavat käyttäjän näytettä tai
+  DOSBox-tyylistä ajoympäristöä.
 
 ## 10 tunnin järjestys
 

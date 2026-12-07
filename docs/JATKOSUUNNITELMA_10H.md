@@ -349,6 +349,7 @@ Tila: 10 tunnin todo-jakso päättyi (automaatio 10/10 ajoa).
 - `op_0e`-kuvakaappauksen ajoitusvirhe korjattu `visual_sweep.gd`:ssä.
 
 ### Avoimet
+- Tilanne 2026-12-07: muut todo-kohdat on suljettu; jäljellä vain nämä.
 - Ghidra-kutsujat (DOSBox-ajo / dynaaminen seuranta).
 - `op_0e`-korjauksen vahvistus ikkunallisella sweep-ajolla.
 - RES-formaatin tunnistus (käyttäjän näyte). 2026-12-07: sallituista

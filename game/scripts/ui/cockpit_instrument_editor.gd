@@ -83,6 +83,10 @@ func apply_saved_positions() -> void:
 	_saved_layout = _read_saved_layout()
 	_rebuild_targets()
 	for node in instruments:
+		# Nodes with a fixed design position (e.g. the upper-left comm panel)
+		# ignore the saved layout.
+		if node.has_meta("layout_locked"):
+			continue
 		var key := _key_for(node)
 		if _saved_layout.has(key):
 			var p = _saved_layout[key]
@@ -340,6 +344,8 @@ func _collect(node: Node) -> void:
 		return
 	if node.name == "CockpitWindows":
 		return
+	if node.has_meta("layout_locked"):
+		return   # fixed design position, not user-adjustable
 	if _is_instrument(node):
 		instruments.append(node)
 	for child in node.get_children():

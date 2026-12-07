@@ -57,9 +57,10 @@ const APPROVED_LAYOUT := {
 	"face_mfd_r": {"pos": Vector3(7.9134398, -7.8708158, -21.8181), "scale": Vector3(1.08, 1.08, 1.08)},
 	"face_mwarn": {"pos": Vector3(7.650949, 0.27918917, -21.8181), "scale": Vector3(1.76, 1.76, 1.76)},
 	"face_adi":   {"pos": Vector3(5.8424764, -2.2463713, -20.9431), "scale": Vector3(1.42, 1.42, 1.42)},
-	"face_comm":  {"pos": Vector3(-0.04906256, 1.1791867, -21.6431), "scale": Vector3(1.94, 1.94, 1.94)},
-	"comm":       {"pos": Vector3(-0.04906254, -2.0208125, -21.343102), "scale": Vector3(1, 1, 1)},
 }
+## Comm/ICP telemetry (radio message, page, waypoint, wingman menu) in the
+## upper-left of the view, where the pilot's eye catches it first.
+const COMM_SCREEN_UV := Vector2(0.20, 0.14)
 
 ## --- Original 2D cockpit screen mapping ------------------------------------
 ## The original draws the RAWS scope as a 2D overlay on a 320x200 screen at
@@ -503,6 +504,10 @@ func setup(host_scene, seat: Vector3, use_photo := false, instrument_profile: Ar
 		var face := sz * 0.72
 		if key_rect.size != Vector2.ZERO:
 			face = _screen_size_of(key_rect)
+		if key == "comm" and not photo_style:
+			# Comm/ICP telemetry lives in the upper-left of the view.
+			p = _screen_point(COMM_SCREEN_UV.x, COMM_SCREEN_UV.y)
+			face = Vector2(7.0, 2.2)
 
 		if photo_style:
 			# Photo mode: the photo background IS the instrument panel.
@@ -561,7 +566,15 @@ func setup(host_scene, seat: Vector3, use_photo := false, instrument_profile: Ar
 		speed_label = _label("speed_value", speed_anchor + Vector3(0, -0.4, 0.3), "0", 30, AMBER)
 		_label("speed_title", speed_anchor + Vector3(0, -1.2, 0.3), "KTS", 18, GREEN)
 	if want_comm:
-		comm_label = _label("comm", _pos(layout["comm"]) + Vector3(0, 0, 0.3), "", 22, GREEN)
+		var comm_anchor: Vector3 = _pos(layout["comm"]) if photo_style else _screen_point(
+			COMM_SCREEN_UV.x, COMM_SCREEN_UV.y)
+		comm_label = _label("comm", comm_anchor + Vector3(0, -0.5, 0.3), "", 22, GREEN)
+		# Fixed by the new upper-left design: the saved layout must not pull
+		# the comm telemetry back to the old centre position.
+		comm_label.set_meta("layout_locked", true)
+		var comm_face := get_node_or_null("face_comm")
+		if comm_face != null:
+			comm_face.set_meta("layout_locked", true)
 	# Screenshot-derived modules: RWR / ICP / ANN / right-CRT status. The
 	# framebuffer faces map onto the original quad positions.
 	_setup_screenshot_panels(instrument_profile, layout_name)

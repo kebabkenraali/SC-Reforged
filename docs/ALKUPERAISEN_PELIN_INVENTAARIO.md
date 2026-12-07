@@ -184,7 +184,11 @@ tunnisteita, ei pelin dialogia):
   käynnistettävää ohjelmaa.
 - DOSBox-X-ajo hiekkalaatikossa (kohdeohjelmat poistettu): käynnistin tulostaa
   `Error loading executable: menu.exe` → **ensimmäinen käynnistettävä ohjelma on
-  `MENU.EXE`**, sama tulos SC1- ja SC2-konfiguraatioilla.
+  `MENU.EXE`**, sama tulos SC1- ja SC2-konfiguraatioilla (3 toistoa).
+- `MENU.EXE` sisältää merkkijonon `strike` sekä `sc.cfg`/`options.cfg`-viitteet;
+  suoraan ajettuna se tulostaa `Please type SC to run Strike Commander.` eli
+  vaatii SCCD:n käynnistämäksi. Ketju on siis **SCCD → MENU → (valikko) →
+  STRIKE** (kampanjan OPTTEST-haara kulkee valikon kautta).
 - Remake ei tarvitse tätä ketjua: `main.tscn` ja oma päävalikko korvaavat sen.
 
 ## Tiedostomuodot ja remaken lukijat
