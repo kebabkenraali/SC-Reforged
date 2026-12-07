@@ -15,6 +15,10 @@ static func index(source) -> Dictionary:
 	if count == 0 or count > 100000:
 		return out
 	var table: PackedByteArray = source.read(8, count * ENTRY_SIZE)
+	if table.size() < count * ENTRY_SIZE:
+		# Truncated directory: reject the whole archive instead of reading
+		# past the table (a corrupt TRE must not crash the game).
+		return out
 	for i in count:
 		var e := i * ENTRY_SIZE
 		var name := table.slice(e + 1, e + 66).get_string_from_ascii()
