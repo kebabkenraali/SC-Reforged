@@ -20,7 +20,7 @@ merkitään varovasti. Skaala: TOIMII / OSITTAIN / PUUTTUU / RIKKI.
 | 8 | Asekuormaus toimii | OSITTAIN | `loadout_screen.gd`: aseen lisäys/poisto ja kiinnityspisteet; hinnan/painon näyttöä ei vahvistettu, ja kauppa on yksinkertaistettu (`_build_inventory`). |
 | 9 | Tehtävä käynnistyy | TOIMII | `fly_requested` → FlightScene (`main.gd`); täysi MISN-1A-lento onnistui (`success`, Hull 100 %). |
 | 10 | HUD toimii | TOIMII | `hud_layout_test`, `hud_attachment_test`, `camera_view_test`: 0 vikaa. |
-| 11 | Tutka toimii | TOIMII | `cockpit_systems_test`: AIR/GROUND-moodi, zoom 10/20/40/80 km, kontaktit, RWR. |
+| 11 | Tutka toimii | TOIMII | `cockpit_systems_test`: AIR/GROUND-moodi, zoom 10/20/40/80 km, kontaktit. RWR yhdistetty samaan pyöreään näyttöön (uhkat timantteina); erillinen toinen tutkanäyttö poistettu. |
 | 12 | Tavoitteen seuranta toimii | TOIMII | Mission-VM + success-flag; `mission_end_to_end_test` kaikki tehtävät. |
 | 13 | Laskeutuminen toimii | TOIMII | Loppulähestyminen laskee kiitotielle (Hull 100 %) ja `landing_guidance_test` on nyt 0 vikaa: pelaajan A2 päättyy kosketuksessa SPOT:iin eikä käytä NPC-taksia; taksaus koskee enää kuljetuskoneita. |
 | 14 | Debriefing toimii | TOIMII | `debrief.gd` + `campaign_report`; tulokset, palkkio ja tappiot kirjataan kampanjaan. |
@@ -42,8 +42,12 @@ EPIC 0 / T0.1 on valmis (tämä tiedosto). EPIC 1:n osia on jo toteutettu:
 briefing-näyttö (`briefing_screen.gd`, testattu) ja pelaajan laskeutumisketju on korjattu.
 Seuraava avoin kohta: **Selim'sin sopimusesityksen esitys ja hyväksynnän varmistus oikealla UI:lla**.
 
-Koko tekninen testisarja on nyt vihreä (0 vikaa) – jäljellä on enää visuaalinen
-tarkistus ja pelaajan reitin kuvaaminen oikeassa pelitilanteessa.
+Koko tekninen testisarja on nyt vihreä (0 vikaa). Ohjaamon mittarien sijoittelu on
+käyttäjän toimesta silmämääräisesti **hyväksytty** (FOV-pohjainen kartoitus,
+pyöreä ADI) ja hyväksytty layout on kovakoodattu oletukseksi
+(`APPROVED_LAYOUT`). RWR-uhkat on yhdistetty samaan tutkanäyttöön. Jäljellä on
+pelaajan reitin kuvaaminen silmämääräisesti tehtävässä (Selim's-esitys) ja
+briefingin palkkio/bonus.
 
 Suurin yksittäinen puute ketjussa: **Selim'sin sopimusesityksen esitys** (kohdat 3–4:
 fixerin tarjous on alkuperäisessä keskustelussa 202, mutta esitystä ei ole varmistettu

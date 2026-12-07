@@ -37,8 +37,8 @@ func _initialize() -> void:
 		return
 
 	# Screenshot modules: each has its own Control + SubViewport + face quad.
-	_check("RWR threat display", inst.rwr_display != null and inst.rwr_viewport != null
-		and inst.get_node_or_null("face_rwr") != null)
+	_check("RWR is merged into the radar scope (no second round display)",
+		inst.get_node_or_null("face_rwr") == null and inst.radar_scope != null)
 	_check("ICP/UFC keypad", inst.icp_display != null and inst.icp_viewport != null)
 	_check("ANN warning panel", inst.ann_display != null and inst.ann_viewport != null)
 	_check("right CRT weapon/status display", inst.status_display != null and inst.status_viewport != null)
@@ -48,8 +48,7 @@ func _initialize() -> void:
 	# Module textures map onto the correct quads.
 	var status_face: MeshInstance3D = inst.get_node("face_mfd_r")
 	_check("right CRT texture mapped", status_face.material_override.albedo_texture == inst.status_viewport.get_texture())
-	var rwr_face: MeshInstance3D = inst.get_node("face_rwr")
-	_check("RWR texture mapped", rwr_face.material_override.albedo_texture == inst.rwr_viewport.get_texture())
+
 
 	# Depth order: the backing plate must be BEHIND the face (further from
 	# the pilot, -Z) and drawn first, or it hides the screen contents.
@@ -70,7 +69,11 @@ func _initialize() -> void:
 	# Radar scope: the original game draws RAWS at INFO x=84 y=112 (36x32 px on
 	# a 320x200 screen) - the round scope at the pilot's LEFT. The live radar
 	# must be anchored there, not at a generic layout position.
-	_check("radar face at the original RAWS rect", face_raws.position.distance_to(inst._raws_position("f16")) < 0.01)
+	# The pilot-approved layout (APPROVED_LAYOUT) wins over the data-derived
+	# default for the F-16; the editor's saved layout matches it.
+	var approved: Dictionary = inst.APPROVED_LAYOUT
+	_check("radar face at the approved cockpit position",
+		face_raws.position.distance_to(approved["face_raws"].pos) < 0.01)
 	_check("radar scope on the pilot's left", face_raws.position.x < -1.0 and face_raws.position.y < 0.0)
 	_check("radar size from the original NORM shape",
 		inst._raws_size("f16").distance_to(Vector2(36.0 / 320.0 * 18.0, 32.0 / 200.0 * 10.125)) < 0.01)
@@ -79,9 +82,9 @@ func _initialize() -> void:
 	var alti_face: MeshInstance3D = inst.get_node("face_alti")
 	var speed_face: MeshInstance3D = inst.get_node("face_speed")
 	_check("altimeter is right of the airspeed indicator", alti_face.position.x > speed_face.position.x)
-	_check("ALT/KTS use the original INFO centres",
-		alti_face.position.distance_to(inst._rect_position(inst.ALTI_RECT_F16)) < 0.01
-		and speed_face.position.distance_to(inst._rect_position(inst.AIRS_RECT_F16)) < 0.01)
+	_check("ALT/KTS at the approved positions",
+		alti_face.position.distance_to(approved["face_alti"].pos) < 0.01
+		and speed_face.position.distance_to(approved["face_speed"].pos) < 0.01)
 	_check("standby gauges sit low on the panel", alti_face.position.y < -2.0 and speed_face.position.y < -2.0)
 	_check("F-22 radar uses its own original rect",
 		inst._raws_position("f22").distance_to(inst._screen_point((139.0 + 21.5) / 320.0, (104.0 + 16.0) / 200.0)) < 0.01)
@@ -152,7 +155,8 @@ func _initialize() -> void:
 	_check("ANN master caution lit", inst.ann_display.master)
 	_check("ANN missile warning lit", inst.ann_display.missile)
 	_check("ANN engine warning lit", inst.ann_display.engine)
-	_check("RWR sees the incoming missile", inst.rwr_display.threats.size() > 0)
+	_check("merged scope shows the incoming missile as a threat",
+		inst.radar_scope.threats.size() > 0)
 
 	# Fuel state exists and burns when the aircraft runs.
 	var before: float = f.player.fuel

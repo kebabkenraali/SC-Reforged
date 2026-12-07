@@ -27,10 +27,10 @@ func _initialize() -> void:
 			failures += 1
 	var radar_face: MeshInstance3D = inst.get_node("face_raws")
 	var radar_material := radar_face.material_override as StandardMaterial3D
-	# The original draws the scope at RAWS INFO x/y (84,112 on 320x200): the live
-	# radar must sit exactly there, at the pilot's left.
-	if radar_face.position.distance_to(inst._raws_position("f16")) > 0.01:
-		print("FAIL round-scope radar is not at the original RAWS position")
+	# The pilot-approved layout places the scope at the pilot's left; it is
+	# derived from the original RAWS INFO position and then tuned in-game.
+	if radar_face.position.distance_to(inst.APPROVED_LAYOUT["face_raws"].pos) > 0.01:
+		print("FAIL round-scope radar is not at the approved position")
 		failures += 1
 	if radar_face.position.x >= 0.0:
 		print("FAIL radar scope is not on the pilot's left: ", radar_face.position)

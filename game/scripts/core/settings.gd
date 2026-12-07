@@ -32,6 +32,9 @@ var ACTIONS := {
 	"auto_land": ["Auto-landing at base (L)", [_key(KEY_L)]],
 	"radar_mode": ["Radar mode AIR/GROUND (G)", [_key(KEY_G), _button(JOY_BUTTON_DPAD_DOWN)]],
 	"radar_zoom": ["Radar range 10/20/40/80 km (T)", [_key(KEY_T)]],
+	"radio_menu": ["Wingman radio menu (Y)", [_key(KEY_Y), _button(JOY_BUTTON_BACK)]],
+	"radio_next": ["Next radio order (N)", [_key(KEY_N)]],
+	"radio_send": ["Send radio order (Enter)", [_key(KEY_ENTER)]]
 }
 
 var _cfg := ConfigFile.new()

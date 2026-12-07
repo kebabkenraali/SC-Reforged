@@ -45,6 +45,21 @@ const LAYOUT_F22 := {
 ## (the screenshot shows the blue/brown ball between them). It must NOT share
 ## the radar scope position.
 const ADI_SCREEN_UV := Vector2(0.494, 0.80)
+## Layout approved by the pilot in the in-game editor (Num 5 / Num 7) on
+## 7.12.2026. Applied on top of the data-derived defaults so the approved
+## picture survives a lost settings.cfg; the editor can still override it.
+## The old face_rwr entry is obsolete (its threats are merged into the scope).
+const APPROVED_LAYOUT := {
+	"face_raws":  {"pos": Vector3(-9.267269, -1.8194141, -20.9431), "scale": Vector3(1.98, 1.98, 1.98)},
+	"face_alti":  {"pos": Vector3(1.671478, -8.432825, -20.9431), "scale": Vector3(2.08, 2.08, 2.08)},
+	"face_speed": {"pos": Vector3(-1.9122384, -8.382825, -20.9431), "scale": Vector3(2.06, 2.06, 2.06)},
+	"face_mfd_l": {"pos": Vector3(-7.561564, -7.920816, -21.8181), "scale": Vector3(1.02, 1.02, 1.02)},
+	"face_mfd_r": {"pos": Vector3(7.9134398, -7.8708158, -21.8181), "scale": Vector3(1.08, 1.08, 1.08)},
+	"face_mwarn": {"pos": Vector3(7.650949, 0.27918917, -21.8181), "scale": Vector3(1.76, 1.76, 1.76)},
+	"face_adi":   {"pos": Vector3(5.8424764, -2.2463713, -20.9431), "scale": Vector3(1.42, 1.42, 1.42)},
+	"face_comm":  {"pos": Vector3(-0.04906256, 1.1791867, -21.6431), "scale": Vector3(1.94, 1.94, 1.94)},
+	"comm":       {"pos": Vector3(-0.04906254, -2.0208125, -21.343102), "scale": Vector3(1, 1, 1)},
+}
 
 ## --- Original 2D cockpit screen mapping ------------------------------------
 ## The original draws the RAWS scope as a 2D overlay on a 320x200 screen at
@@ -119,6 +134,9 @@ const PHOTO := {
 
 class RadarScope extends Control:
 	var contacts: Array[Dictionary] = []
+	## Threat overlay (merged RWR): incoming missiles and radar emitters,
+	## as bearings around the aircraft.
+	var threats: Array[Dictionary] = []
 	var sweep_deg := 0.0
 	var heading_deg := 0.0
 	## libRealSpace AARD (air) / AGRD (ground) and 10/20/40/80 km zoom levels.
@@ -139,6 +157,17 @@ class RadarScope extends Control:
 		for contact in contacts:
 			var point: Vector2 = center + contact.position * radius
 			draw_circle(point, 5.0, contact.color)
+		# Threat overlay (merged RWR): diamonds on the bearing of each
+		# incoming missile (red) or radar emitter (amber).
+		for t in threats:
+			var a := deg_to_rad(float(t.get("angle_deg", 0.0)) - 90.0)
+			var d: float = clampf(1.0 - float(t.get("distance", 0.0)) / 20000.0, 0.18, 0.92)
+			var pos := center + Vector2(cos(a), sin(a)) * radius * d
+			var col: Color = RED if String(t.get("kind", "")) == "ir" else AMBER
+			var s := 5.0
+			draw_colored_polygon(PackedVector2Array([
+				pos + Vector2(0, -s), pos + Vector2(s, 0),
+				pos + Vector2(0, s), pos + Vector2(-s, 0)]), col)
 		var _ol := 1.4
 		var _font := get_theme_default_font()
 		var _green := Color(0.32, 1.0, 0.42)
@@ -264,31 +293,6 @@ class StoresDisplay extends Control:
 ## right, two CRTs (tactical radar / weapon-sensor status), standby gauges
 ## and side panels (lighting/comm/engine/ECM). Each display is its own Control
 ## class so it can be rendered into a separate SubViewport on its own quad.
-class RwrDisplay extends Control:
-	var threats: Array[Dictionary] = []   # angle_deg, kind ("radar"/"ir"), distance
-	var blink_on := true
-
-	func _draw() -> void:
-		var center := size * 0.5
-		var radius: float = minf(size.x, size.y) * 0.36
-		draw_circle(center, radius + 8.0, Color(0.004, 0.035, 0.020))
-		draw_arc(center, radius, 0.0, TAU, 64, Color(0.10, 0.55, 0.26), 1.5)
-		draw_arc(center, radius * 0.55, 0.0, TAU, 48, Color(0.07, 0.34, 0.18), 1.0)
-		draw_line(center + Vector2(-radius, 0), center + Vector2(radius, 0), Color(0.08, 0.40, 0.20), 1.0)
-		draw_line(center + Vector2(0, -radius), center + Vector2(0, radius), Color(0.08, 0.40, 0.20), 1.0)
-		var font := get_theme_default_font()
-		draw_string(font, Vector2(10, 22), "RWR", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, GREEN)
-		for t in threats:
-			var a := deg_to_rad(float(t.get("angle_deg", 0.0)) - 90.0)
-			var d: float = clampf(1.0 - float(t.get("distance", 0.0)) / 20000.0, 0.18, 0.92)
-			var pos := center + Vector2(cos(a), sin(a)) * radius * d
-			var threat_color: Color = RED if String(t.get("kind", "")) == "ir" else AMBER
-			if not blink_on and String(t.get("kind", "")) == "ir":
-				threat_color = Color(0.28, 0.08, 0.06)
-			draw_rect(Rect2(pos - Vector2(5, 5), Vector2(10, 10)), threat_color, false, 2.0)
-			draw_line(pos - Vector2(3, 3), pos + Vector2(3, 3), threat_color, 1.0)
-
-
 class StatusDisplay extends Control:
 	## Original right CRT: weapon/sensor status, numeric data, target list,
 	## fuel, damage and system status (the captured screenshot's right side).
@@ -340,6 +344,7 @@ class IcpDisplay extends Control:
 	var waypoint := ""
 	var distance_nm := 0.0
 	var bearing_deg := 0.0
+	var radio_lines: Array = []   # open wingman radio menu
 
 	func _draw() -> void:
 		var font := get_theme_default_font()
@@ -356,6 +361,11 @@ class IcpDisplay extends Control:
 				waypoint, distance_nm, int(bearing_deg)], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, GREEN)
 		elif message != "":
 			draw_string(font, Vector2(10, 55), message.substr(0, 40), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, GREEN)
+		# Wingman radio menu (Y): the orders with the current selection.
+		var radio_y := 76.0
+		for line in radio_lines:
+			draw_string(font, Vector2(10, radio_y), String(line), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, AMBER)
+			radio_y += 19.0
 		# Numeric keypad / display controls (visual affordance of the ICP).
 		var kx := size.x - 118.0
 		for row in 3:
@@ -453,8 +463,6 @@ var adi_viewport: SubViewport
 var radar_viewport: SubViewport
 var radar_scope: RadarScope
 ## Screenshot-derived SC modules, each in its own framebuffer/quad.
-var rwr_viewport: SubViewport
-var rwr_display: RwrDisplay
 var status_viewport: SubViewport
 var status_display: StatusDisplay
 var icp_viewport: SubViewport
@@ -495,6 +503,7 @@ func setup(host_scene, seat: Vector3, use_photo := false, instrument_profile: Ar
 		var face := sz * 0.72
 		if key_rect.size != Vector2.ZERO:
 			face = _screen_size_of(key_rect)
+
 		if photo_style:
 			# Photo mode: the photo background IS the instrument panel.
 			# Face quads are transparent so the photo shows through; only live
@@ -559,6 +568,20 @@ func setup(host_scene, seat: Vector3, use_photo := false, instrument_profile: Ar
 	if radar_scope != null:
 		radar_scope.mode_name = radar_mode
 		radar_scope.range_km = RADAR_RANGES_KM[radar_zoom]
+	if not photo_style and layout_name == "f16":
+		_apply_approved_layout()
+
+
+## The pilot-approved F-16 layout (see APPROVED_LAYOUT): it wins over the
+## data-derived defaults, the editor's saved layout still wins over it.
+func _apply_approved_layout() -> void:
+	for node_name in APPROVED_LAYOUT:
+		var node := get_node_or_null(node_name) as Node3D
+		if node == null:
+			continue
+		var e: Dictionary = APPROVED_LAYOUT[node_name]
+		node.position = e.pos
+		node.scale = e.scale
 
 
 ## libRealSpace way: render the HUD into a framebuffer and map that texture
@@ -656,26 +679,8 @@ func _setup_screenshot_panels(instrument_profile: Array, layout_name := "f16") -
 		ann_display = AnnunciatorPanel.new()
 		ann_display.name = "AnnunciatorPanel"
 		ann_viewport = _setup_panel("AnnunciatorViewport", "mwarn", ann_display, 640, 160)
-	# RWR upper-left round threat display: a dedicated quad left of and above
-	# the radar scope (screenshot: round green display at the upper left).
-	# Photo mode already shows the RWR in the cockpit photograph, so it is
-	# only a live display in the 3D pit styles.
-	if not photo_style and (instrument_profile.is_empty() or "raws" in instrument_profile):
-		rwr_display = RwrDisplay.new()
-		rwr_display.name = "RwrDisplay"
-		rwr_viewport = SubViewport.new()
-		rwr_viewport.name = "RwrViewport"
-		rwr_viewport.size = Vector2i(384, 384)
-		rwr_viewport.transparent_bg = true
-		rwr_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-		add_child(rwr_viewport)
-		rwr_display.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		rwr_viewport.add_child(rwr_display)
-		# Positive libRealSpace z is the pilot's LEFT (mfd_left is +z), so the
-		# upper-left RWR needs +z. The F-22's RWR sits closer to its centred scope.
-		var rwr_lrs := Vector3(6.15, 0.55, 2.30) if layout_name != "f22" else Vector3(5.8, 0.45, 1.10)
-		var face := _quad("face_rwr", _pos(rwr_lrs), Vector2(2.2, 2.2), Color(0, 0, 0, 0))
-		_apply_display_texture(face, rwr_viewport)
+	# The old separate RWR display is merged into the radar scope: its threat
+	# bearings are drawn there as diamonds (see RadarScope.threats).
 
 
 func cycle_radar_mode() -> void:
@@ -733,10 +738,26 @@ func _key_from_name(n: String) -> String:
 
 
 ## Normalized original-screen position (0..1, top-left origin) on the HUD
-## plane. Godot cockpit convention: +X = pilot's right, +Y = up, -Z = forward.
+## plane. The original 320x200 view fills the player's screen, so the mapping
+## uses the camera's real FOV (not the HUD glass size - that made every
+## instrument sit too high). Godot cockpit convention: +X = pilot's right,
+## +Y = up, -Z = forward.
 func _screen_point(u: float, v: float) -> Vector3:
-	return eye_local + Vector3((u - 0.5) * HUD_PLANE_SIZE.x,
-		(0.5 - v) * HUD_PLANE_SIZE.y, -HUD_PLANE_DISTANCE)
+	# Same FOV source as the camera rig (flight_scene sets rig.fov from
+	# Settings), read directly so the result does not depend on when the
+	# camera happens to be configured. Looked up as a node (not the autoload
+	# identifier) so the script also compiles when loaded before autoloads.
+	var fov := 70.0
+	var loop: MainLoop = Engine.get_main_loop()
+	if loop is SceneTree and loop.root != null:
+		var settings_node: Node = loop.root.get_node_or_null("Settings")
+		if settings_node != null:
+			fov = float(settings_node.call("get_value", "video", "fov", 70.0))
+	var aspect := 1600.0 / 900.0   # project viewport
+	var half_h: float = tan(deg_to_rad(fov * 0.5)) * HUD_PLANE_DISTANCE
+	var half_w: float = half_h * aspect
+	return eye_local + Vector3((u - 0.5) * 2.0 * half_w,
+		(0.5 - v) * 2.0 * half_h, -HUD_PLANE_DISTANCE)
 
 
 ## Original RAWS scope rectangle on the 320x200 screen for this aircraft.
@@ -966,6 +987,23 @@ func _process(_dt: float) -> void:
 					continue
 				var position := Vector2(rel.dot(right), -rel.dot(fwd)) / range_m
 				radar_scope.contacts.append({"position": position, "color": RED})
+		# Merged RWR overlay: incoming missiles (IR) and enemy radar emitters
+		# as diamonds on their bearing, regardless of the radar mode.
+		radar_scope.threats.clear()
+		for m in scene.missiles_in_flight:
+			if not m.alive or m.target != p:
+				continue
+			var mrel: Vector3 = m.global_position - p.global_position
+			var mangle := fposmod(rad_to_deg(atan2(mrel.dot(right), mrel.dot(fwd))), 360.0)
+			radar_scope.threats.append({"angle_deg": mangle, "kind": "ir", "distance": mrel.length()})
+		for e in scene.enemies:
+			if e == null or not e.alive or e == p:
+				continue
+			var erel: Vector3 = e.global_position - p.global_position
+			if erel.length() > 18000.0:
+				continue
+			var eangle := fposmod(rad_to_deg(atan2(erel.dot(right), erel.dot(fwd))), 360.0)
+			radar_scope.threats.append({"angle_deg": eangle, "kind": "radar", "distance": erel.length()})
 		radar_scope.queue_redraw()
 
 	_update_screenshot_modules(p, heading, fwd, right)
@@ -988,7 +1026,6 @@ func _nearest_target_for_status():
 
 
 func _update_screenshot_modules(p, heading: float, fwd: Vector3, right: Vector3) -> void:
-	var blink: bool = fmod(Time.get_ticks_msec() / 300.0, 2.0) < 1.0
 	var threats := 0
 	var nearest: float = 1.0e9
 	for m in scene.missiles_in_flight:
@@ -997,28 +1034,6 @@ func _update_screenshot_modules(p, heading: float, fwd: Vector3, right: Vector3)
 		threats += 1
 		var d: float = m.global_position.distance_to(p.global_position)
 		nearest = minf(nearest, d)
-	# RWR: incoming missiles (IR) and radar-emitting enemies.
-	if rwr_display != null:
-		rwr_display.threats.clear()
-		for m in scene.missiles_in_flight:
-			if not m.alive or m.target != p:
-				continue
-			var rel: Vector3 = m.global_position - p.global_position
-			var angle := fposmod(rad_to_deg(atan2(rel.dot(right), rel.dot(fwd))), 360.0)
-			rwr_display.threats.append({"angle_deg": angle, "kind": "ir",
-				"distance": nearest})
-		for e in scene.enemies:
-			if e == null or not e.alive or e == p:
-				continue
-			var rel: Vector3 = e.global_position - p.global_position
-			var dist: float = rel.length()
-			if dist > 18000.0:
-				continue
-			var angle := fposmod(rad_to_deg(atan2(rel.dot(right), rel.dot(fwd))), 360.0)
-			rwr_display.threats.append({"angle_deg": angle, "kind": "radar",
-				"distance": dist})
-		rwr_display.blink_on = blink
-		rwr_display.queue_redraw()
 	# ANN: master caution + fire/engine/hydraulics/missile warnings. Blinking
 	# gets faster as an incoming missile closes in (original RWR behaviour).
 	if ann_display != null:
@@ -1058,4 +1073,8 @@ func _update_screenshot_modules(p, heading: float, fwd: Vector3, right: Vector3)
 			icp_display.bearing_deg = fposmod(rad_to_deg(atan2(-to_wp.x, -to_wp.z)) - heading, 360.0)
 		else:
 			icp_display.waypoint = ""
+		var radio: Array = []
+		if scene.has_method("radio_menu_lines"):
+			radio = scene.radio_menu_lines()
+		icp_display.radio_lines = radio
 		icp_display.queue_redraw()

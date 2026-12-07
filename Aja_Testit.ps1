@@ -91,7 +91,7 @@ Write-Host "== Yksikkotestit =="
 $testit = @('smoke_test', 'mission_test', 'waypoint_test', 'conversation_test', 'coverage_test',
 	'mission_events_test', 'voice_audit', 'models_test', 'terrain_test', 'tactical_ops_test',
 	'mission_index_test',
-	'loadout_test', 'economy_test', 'waypoint_approach_test', 'cockpit_test', 'cockpit_windows_test', 'cockpit_instrument_editor_test', 'cockpit_systems_test', 'briefing_screen_test', 'selims_contract_test', 'hud_layout_test', 'artp_decoder_test', 'cheats_test', 'vm_test', 'vm_resume_test', 'flight_test', 'landing_guidance_test', 'aircraft_ground_test', 'autopilot_route_priority_test', 'autopilot_spot_route_test', 'autopilot_combat_test', 'autopilot_pullup_test', 'override_test',
+	'loadout_test', 'economy_test', 'waypoint_approach_test', 'cockpit_test', 'cockpit_windows_test', 'cockpit_instrument_editor_test', 'cockpit_systems_test', 'briefing_screen_test', 'selims_contract_test', 'wingman_radio_test', 'hud_layout_test', 'artp_decoder_test', 'cheats_test', 'vm_test', 'vm_resume_test', 'flight_test', 'landing_guidance_test', 'aircraft_ground_test', 'autopilot_route_priority_test', 'autopilot_spot_route_test', 'autopilot_combat_test', 'autopilot_pullup_test', 'override_test',
 	'campaign_test', 'campaign_state_test', 'tactical_flow_test', 'story_test', 'cutscene_vm_test', 'audio_test', 'vr_test', 'shader_test', 'camera_view_test', 'cutscene_audio_test', 'hud_attachment_test', 'librealspace_parity_test', 'f16_3d_cockpit_test', 'content_parity_test', 'mission_end_to_end_test', 'mechanic_branch_test', 'prog_ops_test')
 if ($Hitaat) { $testit += 'all_missions_test', 'cockpit_mission_sweep' }
 if ($ApproachOnly -and $Only.Count -gt 0) { throw 'Use -ApproachOnly or -Only, not both.' }

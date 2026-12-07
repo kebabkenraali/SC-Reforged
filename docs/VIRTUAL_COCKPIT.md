@@ -47,7 +47,7 @@ its own SubViewport and mapped onto a quad:
 
 | Module | Class | Position / face | Content |
 |---|---|---|---|
-| RWR | `RwrDisplay` | new quad, upper-left of the radar | threat bearings (radar = amber, IR = red), blink |
+| Threat overlay | drawn inside `RadarScope` | merged into the round scope | incoming missiles (red diamonds) and radar emitters (amber) on their bearing |
 | ICP/UFC | `IcpDisplay` | `comm` strip under the HUD | COM/NAV/WPN/SYS pages, keypad, waypoint data |
 | ANN | `AnnunciatorPanel` | `mwarn` panel above HUD | MASTER CAUTION / FIRE / ENGINE / HYDRAULICS / MISSILE |
 | Left CRT | `RadarScope` | round `raws` scope | AARD/AGRD mode, 10/20/40/80 km zoom, contacts |
@@ -70,6 +70,14 @@ prints these values from the player's own data.
 The armament screen (stores MFD) lists only carried stores and highlights the
 one selected with the weapon-select key; the HUD stores line shows only that
 weapon with its remaining rounds. `G`/`T` still control the radar mode/range.
+
+### Pilot-approved layout
+The layout approved by the pilot in the in-game editor (Num 5 / Num 7) on
+7.12.2026 is baked in as `APPROVED_LAYOUT` in `cockpit_instruments.gd` for the
+F-16 3D pit: it survives a lost `settings.cfg`, while the editor's saved layout
+still overrides it at runtime. The editor now recognises every `face_*`
+display (radar, ALT, KTS, MFDs, comm, ADI, MWRN) and moving one also moves its
+bezel plate and value/title labels.
 
 ### Per-aircraft layout and depth order
 - **F-16** uses `LAYOUT_BASE` (libRealSpace `f16Layout`); **F-22** uses

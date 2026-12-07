@@ -39,12 +39,21 @@ const EXCLUDED_NAMES := [
 # CockpitWindows/highlight are filtered in _collect/EXCLUDED_NAMES.
 const INSTRUMENT_NAMES := [
 	"raws", "alti", "speed", "mfd_l", "mfd_r", "comm", "warning",
-	"ADI", "MFD_L", "MFD_R", "WEAPONS",
+	"ADI", "MFD_L", "MFD_R", "WEAPONS", "rwr", "adi", "mwarn",
 ]
 
 
+## Adjustable units: the face_<key> display of every instrument, plus the
+## standalone 3D cockpit screens. Bezel plates follow their face (see _move).
 func _is_instrument(node: Node) -> bool:
-	return node.name in INSTRUMENT_NAMES
+	if not (node is Node3D):
+		return false
+	var n := String(node.name)
+	if n.begins_with("bezel_"):
+		return false
+	if n.begins_with("face_"):
+		n = n.substr(5)
+	return n in INSTRUMENT_NAMES
 
 
 func _ready() -> void:
@@ -214,7 +223,29 @@ func _move(delta: Vector3) -> void:
 	selected_index = clampi(selected_index, 0, instruments.size() - 1)
 	var node: Node3D = instruments[selected_index]
 	node.position += delta
+	# The backing plate and the value/title labels belong to the same unit.
+	for twin in _group_twins(node):
+		twin.position += delta
 	_show_menu()
+
+
+## Nodes that must move with `node`: its bezel plate and the <key>_* labels.
+func _group_twins(node: Node3D) -> Array:
+	var out: Array = []
+	var n := String(node.name)
+	if not n.begins_with("face_"):
+		return out
+	var key := n.substr(5)
+	var parent := node.get_parent()
+	if parent == null:
+		return out
+	for child in parent.get_children():
+		if child == node or not (child is Node3D):
+			continue
+		var cn := String(child.name)
+		if cn == "bezel_" + key or cn.begins_with(key + "_"):
+			out.append(child)
+	return out
 
 
 func _scale(delta: Vector3) -> void:

@@ -179,6 +179,11 @@ var bombs_in_flight: Array = []
 var _missile_meshes := {}
 var _specs := {}
 var _release_cooldown := 0.0
+# Wingman radio (Y opens the menu, N cycles, Enter sends)
+const WINGMAN_COMMANDS := ["ENGAGE", "COVER ME", "ATTACK MY TARGET", "RETURN TO BASE"]
+var radio_menu_open := false
+var radio_menu_index := 0
+var wingman_command := ""
 
 
 func _ready() -> void:
@@ -2059,6 +2064,7 @@ func _player_input(dt: float) -> void:
 	if Input.is_action_just_pressed("radar_zoom"):
 		if cockpit_instruments != null and cockpit_instruments.has_method("cycle_radar_zoom"):
 			cockpit_instruments.cycle_radar_zoom()
+	_wingman_radio_input()
 	if not _land_anim.is_empty():
 		return    # the auto-landing flies the aircraft
 
@@ -3304,6 +3310,83 @@ func _select_default_weapon() -> void:
 				selected_weapon = String(name)
 				weapon_mode = mode
 				return
+
+
+## Wingman radio command menu (the comm panel): Y opens/closes, N cycles,
+## Enter sends. The orders drive the friendly AI through its own fields.
+func _wingman_radio_input() -> void:
+	if Input.is_action_just_pressed("radio_menu"):
+		radio_menu_open = not radio_menu_open
+		radio_menu_index = 0
+		return
+	if not radio_menu_open:
+		return
+	if Input.is_action_just_pressed("radio_next"):
+		radio_menu_index = (radio_menu_index + 1) % WINGMAN_COMMANDS.size()
+	if Input.is_action_just_pressed("radio_send"):
+		_order_wingmen(WINGMAN_COMMANDS[radio_menu_index])
+		radio_menu_open = false
+
+
+## Lines for the comm/ICP display while the menu is open.
+func radio_menu_lines() -> Array:
+	if not radio_menu_open:
+		return []
+	var out := []
+	for i in WINGMAN_COMMANDS.size():
+		out.append("%s %s" % [">" if i == radio_menu_index else " ", WINGMAN_COMMANDS[i]])
+	return out
+
+
+func _order_wingmen(order: String) -> void:
+	var wingmen: Array = []
+	for a in allies:
+		if a != null and is_instance_valid(a) and a.alive and a != player:
+			wingmen.append(a)
+	if wingmen.is_empty():
+		_say("No wingman on the radio.", 2.0)
+		return
+	for w in wingmen:
+		match order:
+			"ENGAGE":
+				w.formation_leader = null
+				w.route = []
+				w.attack_ids = []
+				var tgt = _nearest_enemy_to(w.global_position)
+				w.attack_point = tgt.global_position if tgt != null else null
+			"COVER ME":
+				w.formation_leader = player
+				w.formation_offset = Vector3(60, 0, 40)
+				w.attack_ids = []
+				w.route = []
+			"ATTACK MY TARGET":
+				if player_lock == null or not player_lock.has_meta("part_id"):
+					_say("No target locked.", 2.0)
+					return
+				w.formation_leader = null
+				w.route = []
+				w.attack_ids = [int(player_lock.get_meta("part_id"))]
+			"RETURN TO BASE":
+				w.formation_leader = null
+				w.attack_ids = []
+				if home_runway != null:
+					w.route = [_home_runway_center()]
+					w.land_at = _home_runway_center()
+	wingman_command = order
+	_say("Wingman: %s" % order.to_lower(), 2.0)
+
+
+func _nearest_enemy_to(pos: Vector3):
+	var best = null
+	var best_dist := 1.0e9
+	for e in enemies:
+		if e == null or not e.alive:
+			continue
+		var d: float = e.global_position.distance_to(pos)
+		if d < best_dist:
+			best_dist = d
+			best = e
+	return best
 
 
 func _player_release() -> void:

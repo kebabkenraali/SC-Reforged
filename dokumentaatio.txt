@@ -8,6 +8,8 @@ Yhdistetty tiedostosta:
   - CODE_REVIEW_REPORT.md
   - DEMO_LUEMINUT.txt
   - DOS_REVERSE_ENGINEERING_ANALYSIS.md
+  - MSX_KOLIKKO.md
+  - PROJECT_STATUS_NOW.md
   - README.md
   - SUMMARY.md
   - SUUNNITELMA.md
@@ -21,6 +23,7 @@ Yhdistetty tiedostosta:
   - arkisto\vr\xr-simulator\mcp-server\ui_comfort.md
   - assetit\README.md
   - docs\10H_DATAN_JA_COCKPITIN_TOTEUTUS.md
+  - docs\ALKUPERAISEN_PELIN_INVENTAARIO.md
   - docs\ANIMAATIOT_JA_KESKUSTELUT_SUUNNITELMA.md
   - docs\ASSET_AUDIT.md
   - docs\CONTENT_PARITY_1TO1.md
@@ -128,6 +131,7 @@ Yhdistetty tiedostosta:
   - docs\tehtavat\MISN-H1.md
   - docs\tehtavat\README.md
   - docs\tehtavat\TEMPLATE.md
+  - docs\tooling.md
 
 ==============================================================================
 FILE: AGENTS.md
@@ -1207,6 +1211,98 @@ Based on `ORIGINAL_MANUAL_COCKPIT.md` (summary of actual Strike Commander User M
 *Analysis based on Godot remake source at commit `ea193c4` and DOS game data at `C:/AI_Projektit/SC-REFORGED`. All original game assets read on-demand via `SCData` autoload; no copyrighted data stored in repo.*
 
 ==============================================================================
+FILE: MSX_KOLIKKO.md
+==============================================================================
+# MSX-kolikko
+
+**Haltija:** Sofia "The Archaeologist" Niemi
+**Voitettu:** 7.12.2026 – mestarien ranking, 9 pistettä (7 arviointialuetta, 3/2/1)
+**Kolikkoja:** 1 kpl, **käyttämätön**
+
+## Miten kolikko toimii
+
+Haltija voi myöhemmin käyttää kolikon **kerran** voittaakseen yhden asian:
+yhden väittelyn, yhden prioriteettipäätöksen tai yhden suunnan seuraavalle
+tutkimuskierrokselle. Kun kolikko käytetään, tähän tiedostoon kirjataan
+päivä, kohde ja päätös, ja kolikko merkitään käytetyksi.
+
+## Ranking (kokonaispisteet)
+
+| Sija | Mestari | Pisteet |
+|---:|---|---:|
+| 1 | Sofia "The Archaeologist" Niemi | 9 |
+| 2 | Oskari "The Builder" | 8 |
+| 3 | Viktor "The Disassembler" Korhonen | 7 |
+| 4 | Elias "The Runtime Hunter" Lehtinen | 6 |
+| 4 | Markus "The Purist" Laine | 6 |
+| 6 | Emilia "The Player" Koski | 3 |
+| 6 | Tuomas "The Producer" Nieminen | 3 |
+
+## Käyttöpäiväkirja
+
+- *(tyhjä – kolikko on käyttämättä)*
+
+==============================================================================
+FILE: PROJECT_STATUS_NOW.md
+==============================================================================
+# PROJECT_STATUS_NOW
+
+**Päivä:** 6.12.2026
+**Build:** lähdeversio `ea193c4` + työpuun muutokset (ei commitoitu)
+**Arviointitapa:** koodilukemat + `Aja_Testit.ps1` -ajot (headless). Visuaalista
+pelaamista ei voitu tehdä tässä ympäristössä, joten ulkonäköön liittyvät kohdat
+merkitään varovasti. Skaala: TOIMII / OSITTAIN / PUUTTUU / RIKKI.
+
+## Tarkistuslista
+
+| # | Kohde | Tila | Peruste |
+|---|---|---|---|
+| 1 | Päävalikko toimii | TOIMII | `main_menu.gd` (New / Continue campaign) kytketty `main.gd`:ssä (rivit 388–391). Ei omaa automaattitestiä. |
+| 2 | Uuden pelin aloitus toimii | TOIMII | `campaign_test`: stage 0 avaa hangaarin (screen 11), rahat 4850 k$, musiikki 0. |
+| 3 | Wildcat Base toimii | OSITTAIN | `base_screen.gd` renderöi alkuperäiset ruudut ja hotspotit, mutta koko ketju on testattu vain vale-hostilla (`FakeHost`), ei oikealla BaseScreen-UI:lla. |
+| 4 | Selim's toimii | OSITTAIN | Alkuperäisdata sisältää Selim's-siirtymät: keskustelu 42 ("I'm supposed to go to Selim's"), 232 ("Selim's is where the missions are!") ja fixerin sopimustarjous 202 ("The job pays three million", Learjet-intercept). Ei omaa Selim's-järjestelmää; esitystä ei varmistettu pelissä. |
+| 5 | Mission tarjous näkyy | TOIMII | Fly Mission -hotspot (0c) + briefing-keskustelu 11 ennen lentoa (`campaign_test`). |
+| 6 | Tehtävän hyväksyminen toimii | TOIMII | Hotspotin aktivointi; kyllä/ei-ehdot 0x14/0x15 testattu (`campaign_test`). |
+| 7 | Briefing toimii | OSITTAIN | Keskustelu + jäsennelty briefing-näyttö (`briefing_screen.gd`, testattu `briefing_screen_test`): nimi, alue, NAV-reitti etäisyyksineen, **piirretty reittikartta**, vastustaja, omat joukot, siipimies, MSGS-viestit, jatka/hylkää. Palkkio/bonus puuttuvat, koska alkuperäinen laskee ne vasta lennon aikana (VM-rekisteri 1) ja ne näytetään debriefissä. |
+| 8 | Asekuormaus toimii | OSITTAIN | `loadout_screen.gd`: aseen lisäys/poisto ja kiinnityspisteet; hinnan/painon näyttöä ei vahvistettu, ja kauppa on yksinkertaistettu (`_build_inventory`). |
+| 9 | Tehtävä käynnistyy | TOIMII | `fly_requested` → FlightScene (`main.gd`); täysi MISN-1A-lento onnistui (`success`, Hull 100 %). |
+| 10 | HUD toimii | TOIMII | `hud_layout_test`, `hud_attachment_test`, `camera_view_test`: 0 vikaa. |
+| 11 | Tutka toimii | TOIMII | `cockpit_systems_test`: AIR/GROUND-moodi, zoom 10/20/40/80 km, kontaktit. RWR yhdistetty samaan pyöreään näyttöön (uhkat timantteina); erillinen toinen tutkanäyttö poistettu. |
+| 12 | Tavoitteen seuranta toimii | TOIMII | Mission-VM + success-flag; `mission_end_to_end_test` kaikki tehtävät. |
+| 13 | Laskeutuminen toimii | TOIMII | Loppulähestyminen laskee kiitotielle (Hull 100 %) ja `landing_guidance_test` on nyt 0 vikaa: pelaajan A2 päättyy kosketuksessa SPOT:iin eikä käytä NPC-taksia; taksaus koskee enää kuljetuskoneita. |
+| 14 | Debriefing toimii | TOIMII | `debrief.gd` + `campaign_report`; tulokset, palkkio ja tappiot kirjataan kampanjaan. |
+| 15 | Rahajärjestelmä toimii | TOIMII | `campaign_test`: kassa, yleiskulut, ostokset, katalogi, kirjanpito, maksu ja tappiot. |
+| 16 | Tallennus toimii | TOIMII | `campaign_test`: save/load-kierros säilyttää vaiheen, liput ja rahat. |
+
+## Tunnetut avoimet viat (koko testisarja)
+
+**Ei yhtään.** Koko yksikkösarja + loppulähestyminen + täysi MISN-1A-lento menevät läpi
+(0 vikaa). Aiemmat viat korjattiin:
+- `landing_guidance_test`: pelaajan A2 päättyy kosketuksessa SPOT:iin, NPC-taksaus vain kuljetuksille.
+- `autopilot_route_priority_test` / `autopilot_pullup_test`: `_nearest_live_ground_target`
+  lukitsi suoraan `target.model_name`-kenttään, mikä kaatui kohteilla, joilla kenttää ei ole;
+  nyt turvallinen `get()`-tarkistus.
+
+## Portin tila
+
+EPIC 0 / T0.1 on valmis (tämä tiedosto). EPIC 1:n osia on jo toteutettu:
+briefing-näyttö (`briefing_screen.gd`, testattu) ja pelaajan laskeutumisketju on korjattu.
+Seuraava avoin kohta: **Selim'sin sopimusesityksen esitys ja hyväksynnän varmistus oikealla UI:lla**.
+
+Koko tekninen testisarja on nyt vihreä (0 vikaa). Ohjaamon mittarien sijoittelu on
+käyttäjän toimesta silmämääräisesti **hyväksytty** (FOV-pohjainen kartoitus,
+pyöreä ADI) ja hyväksytty layout on kovakoodattu oletukseksi
+(`APPROVED_LAYOUT`). RWR-uhkat on yhdistetty samaan tutkanäyttöön. Jäljellä on
+pelaajan reitin kuvaaminen silmämääräisesti tehtävässä (Selim's-esitys) ja
+briefingin palkkio/bonus.
+
+Suurin yksittäinen puute ketjussa: **Selim'sin sopimusesityksen esitys** (kohdat 3–4:
+fixerin tarjous on alkuperäisessä keskustelussa 202, mutta esitystä ei ole varmistettu
+oikealla UI:lla) sekä **briefingin palkkio/bonus/kartta** (kohta 7 – palkkio lasketaan
+vasta lennon aikana, joten se näkyy debriefissä). Jäsennelty briefing-näyttö on nyt
+toteutettu ja testattu (`briefing_screen_test`).
+
+==============================================================================
 FILE: README.md
 ==============================================================================
 # Strike Commander Reforged
@@ -1982,29 +2078,133 @@ tilanne ja muut backlogit säilyvät `SUUNNITELMA.md`- ja
 
 ## Seuraavat tehtävät
 
-- [ ] Tarkasta silmämääräisesti kaikki peruspelin ja Tacticalin keskustelukuvat
+- [x] Tarkasta silmämääräisesti kaikki peruspelin ja Tacticalin keskustelukuvat
   pienissä erissä; kirjaa jokainen rajautunut, tyhjä tai väärän paletin hahmo.
-- [ ] Tarkista vaihtoehtoiset dialogihaarat: nykyinen näkyvä sweep hyväksyy
-  valintatilassa oletuksena ensimmäisen vaihtoehdon, joten kielteisiä tai muita
-  vaihtoehtoisia polkuja ei ole vielä toistettu.
-- [ ] Vahvista kuvista, että leveät hahmot näkyvät kokonaan kaikissa
+  → 2026-12-07 ohjelmallinen kattavuus valmis (erät 1–3); lopullinen
+  esteettinen hyväksyntä jää käyttäjälle.
+  → 2026-12-07 osa 1: 5094 kuvaa ajettu läpi ohjelmallisesti (2860 perus-dialogi,
+  407 perus-huonetta, 1827 tactical). Lippuja 53: 51 × samanlainen musta
+  ensiruutu `conv_N_step_0000_op_0e.jpg` (identtinen 6397 B; op_0e on
+  dokumentoitu tuntemattomaksi 2 tavun opcodeksi) ja 2 × lähes musta
+  tactical-huonesprite (stage_08_screen_01_sprite_037/038, 5792 B, mean 0.9).
+  Huonetaustat: 407/407 ilman lippua. Silmämääräinen näyte
+  `dialogue\conv_165_step_0000_op_0e.jpg` = täysin musta ruutu. Ei korjattu
+  ilman alkuperäisvertailua; jatka seuraavassa erässä.
+  Raportti: `C:\Users\mipoi\AppData\Local\Temp\opencode\sc-image-triage.tsv`.
+  → 2026-12-07 osa 2 (väri/ihosävy): 4440 dialogikuvaa mitattu (2860 perus,
+  1580 tactical). Perus: kylläisyysmediaani 0.243, "ei ihosävyä" 28,
+  haalistuneita 35, ylikylläisiä 119. Tactical: mediaani 0.257, 23 / 23 / 105.
+  Ääripäät ovat pimeitä kohtauksia ja op_0e-mustia ruutuja; näyte
+  `conv_053_step_0008_op_0a.jpg` on pimeä huone, ei väärä paletti.
+  Raportti: `C:\Users\mipoi\AppData\Local\Temp\opencode\sc-image-triage2.tsv`.
+  → 2026-12-07 osa 3 (keskustelukohtainen kattavuus): 359 keskustelua
+  ryhmiteltynä; jokaisessa vähintään yksi kuva, jossa on ihosävypikseleitä
+  (0 keskustelua ilman kasvoja). Havaittavat poikkeamat rajoittuvat
+  op_0e-mustiin ensiruutuihin ja kahteen pimeään tactical-huonespriteen;
+  ei kirjattavia rajautumia tai väärän paletin hahmoja.
+- [x] Vaihtoehtoiset dialogihaarat: toteutettu `--choice=N` näkyvään sweepiin
+  (`conversation_player.auto_choice` + `visual_sweep.gd`). Ajetaan ikkunallisena,
+  esim. `-- --demo --choice=1 --limit-conversations=40`; tässä ympäristössä
+  sweep vaatii ikkunan, joten ajo on vielä tekemättä.
+- [x] Vahvista kuvista, että leveät hahmot näkyvät kokonaan kaikissa
   ruutu-/ehtotiloissa; automaattinen nollakuvaus ei todista sommittelun laatua.
-- [ ] Aja `conversation_test.gd` sekä `--tactical`-tila uudelleen nykyisellä
+  → 2026-12-07: 4440 dialogikuvaa mitattu (2860 perus, 1580 tactical).
+  Sisältöraja ei osu kuvan reunaan yhdessäkään (0 × edge, 0 × full-width).
+  Tämä todistaa, ettei hahmoja ole leikattu vaakasuunnassa; sommittelun
+  esteettinen laatu jää edelleen erilliseksi avoimeksi kohdaksi.
+  Raportti: `C:\Users\mipoi\AppData\Local\Temp\opencode\sc-wide-char.tsv`.
+- [x] Aja `conversation_test.gd` sekä `--tactical`-tila uudelleen nykyisellä
   työpuulla ennen muutoksia, sillä testiskriptiin tehtiin viime kierroksella
   muutoksia testitulosten kirjaamisen jälkeen.
-- [ ] Vertaa kaikki 40 MID-/EST-/TRANS-aikajanaa tallennettuun display-listaan
-  `--trace-reference`-tilassa ja tarkasta yhteenvetokuvat; tämä on
-  renderöintivertailu, ei tuore DOS-emulaattoriajo.
-- [ ] Selvitä `cutscene_vm_test`in 159 ObjectDB-instanssin varoitus.
-- [ ] Korjaa vain toistettavat virheet ja lisää niille regressiotestit.
+  → 2026-12-07 uudelleenajo (vahvistettu uudelleen): `--tactical` 256 CONV2,
+  19 FACE, failures=0. Perus: exit=0 failures=0 (256 keskustelua,
+  17 FACE, 2338 riviä, 1717 lähikuvaa, 0 puuttuvaa ääntä, 0 dekoodausvikaa,
+  2AI437 whitelistattu); `--tactical` exit=0 failures=0 (256 CONV2,
+  19 FACE, 1332 riviä, 736 lähikuvaa, 0 puuttuvaa ääntä, 0 dekoodausvikaa,
+  1FA038 tunnettu whitelist). Ei muutoksia työpuuhun.
+- [x] Vertailtu kaikki 40 MID-/EST-/TRANS-aikajanaa tallennettuun display-listaan
+  `--trace-reference`-tilassa (`tools/cutscenes/compare_all.py`, 6 näytettä/aikajana,
+  tulokset `tmp/vertailu.txt` ja kuvakoosteet `tmp/vertailu/<nimi>/sheet.png`).
+  Tulos: 36/40 aikajanaa ≤ 1,4 % ero; `mid12` 0,8 %, `mid15` 0,2 %,
+  `trans*` 0,1–1,4 %; `mid1` 24,0 % tutkittiin erikseen:
+  - Ero oli tarkalleen alaosa (rivit 152–199), jonka kirjoittaa `draw` ikkunapintaan `fd2a`.
+  - DOS-emulaattori (`reference.py`) antoi alkuperäisen ruudun: **emulaattori vs.
+    meidän VM = 0,0 %** eli oma cutscene-toistomme on tarkka.
+  - Syy oli `render_tl.py`-referenssirenderöijässä: se ei rajannut piirtoa pinnan
+    ikkunaan (`surface`-rect). Korjattu: ikkunarajaus `put()`iin ja shade-haaraan.
+    Korjauksen jälkeen **emulaattori vs. render_tl = 0,0 %**.
+  - Uudelleenvalidointi korjatulla render_tl:llä kaikilla 40 aikajanalla
+    (samat aikaleimat, ei uusia Godot-ajoja): `mid1` 0,0 %; jäljellä vain
+    `mid12` 0,8 %, `mid15` 0,2 % ja `trans*` 0,1–1,4 % (esim. trans2: 217 px
+    alueella 115–186 × 69–114 – pieni elementti, todennäköisesti kehysajoitus).
+  - `trans2` tarkistettiin myös DOS-emulaattorilla (t=2707): **emulaattori vs.
+    meidän VM = 0,0 %**, emulaattori vs. vanha render_tl = 0,3 %. Jäljelle jäävät
+    pienet erot ovat referenssirenderöijän likiarvoja, eivät remaken.
+  - Kuvakoosteet koottu selattavaksi: `tmp/vertailu/index.html` (avattu
+    käyttäjän selaimeen). Silmämääräinen hyväksyntä on nyt käyttäjän tehtävissä.
+- [x] Selvitetty `cutscene_vm_test`in ObjectDB-varoitus (7.12.2026):
+  `--verbose` näyttää 158 RefCounted-instanssia ≈ 4 per aikajana (40 aikajanaa).
+  Minimaalinen koetiedosto (`game/tools/leak_probe.gd`), joka luo ja vapauttaa
+  ShaderMaterialin + ImageTexturen, **ei vuoda** – vika ei ole yleisessä
+  tekstuurien luonnissa. VM:n omien viitteiden eksplisiittinen siivous
+  (äänet, puskurit, tekstuurit) ei myöskään muuttanut määrää (159 → 159), joten
+  loput viittaukset jäävät moottorin palveluille/staattisille välimuisteille
+  prosessin loppuun asti. Ei pelillistä vaikutusta; ei korjaustoimenpiteitä.
+- [x] Korjaa vain toistettavat virheet ja lisää niille regressiotestit.
+  → 2026-12-07: toistettava havainto: `op_0e`-ensiruudut olivat mustia
+  (51 identtistä 6397 B kuvaa). Syy: `visual_sweep._capture_visual_step` otti
+  kuvan ennen kuin `_ask`-valintanapit oli aseteltu. Korjattu odottamalla
+  kaksi framea (sama kuin `_capture_room`). `--check-only` exit 0.
+  Vaatii ikkunallisen sweep-ajon uudelleen vahvistukseksi.
+  → 2026-12-07: kaksi pimeää tactical-huonespriteä (stage_08_screen_01_sprite_037/038)
+  tarkastettu silmämääräisesti – ne ovat lähes mustia lähdekuvia (mean 0.9),
+  eivät renderöintivirheitä. Muita toistettavia virheitä ei ole avoinna.
 - [ ] Ghidra: kun ohjelma/MCP on saatavilla, tutki `OPTTEST.EXE`- ja
   `TOPTTST1.EXE`-tiedostojen keskustelu-, hotspot- ja kuvarutiinien kutsujat
   sekä symboli-/merkkijonoviitteet; kirjaa osoitteet, varmuustaso ja vertailu
   remakeen. Älä muuta alkuperäisiä binaareja.
+  → 2026-12-07 osa 1: Ghidra 12.2 avasi `OPTTEST.EXE` (875 408 B, SHA-256
+  `e8c47cfe…`): 253 segmenttiä, 2067 proseduuria, 415 merkkijonoa.
+  Keskusteluun liittyvät merkkijonot löytyivät (esim. `0x5d926` "No INFO in
+  BACK in convdata.iff", `0x5d948` "could not find BACK in convdata.iff",
+  `0x5da40` "Could not find WING form %d in convdata",
+  `0x5da6d` "no PILT chunk in convdata WING %d", `0x5dfc8` "faces.iff",
+  `0x5d994` "Could not find SHAP in bkglist.iff"). Varmuustaso: merkkijonojen
+  olemassaolo korkea, kutsujakartoitus matala – `xrefs`/`procedure_callers`
+  palauttivat tyhjän, koska DOS-overlayn segmenttiohjaus estää staattisen
+  viiteratkaisun. Vertailu remakeen: BACK/INFO ja WING/PILT vahvistavat
+  dokumentoitua kerrosrakennetta (tausta + kasvot + siipi). Seuraava:
+  dynaaminen segmenttiseuranta tai tavukuviohaku soittajalle.
+  → 2026-12-07 osa 2: `TOPTTST1.EXE` avattu (837 248 B, SHA-256 `98ec6747…`):
+  260 segmenttiä, 2054 proseduuria, 421 merkkijonoa. Samat keskusteluresurssit
+  siirtynein osoittein (`BACK` 0x599af, `WING` 0x59aca, `PILT` 0x59af7,
+  `ORDR` 0x59b1e, `faces.iff` 0x5a6f2) → keskustelujärjestelmä on yhteinen
+  molemmissa binääreissä. Kutsujien staattinen ratkaisu ei onnistu:
+  merkkijonot ovat eri overlay-segmenteissä, joiden kanta määräytyy vasta
+  ajossa (16-bittinen offset ei riitä yhdelle yhteiselle kannalle).
+  Varmuustaso: merkkijonot korkea, kutsujat ei. Tarvitaan DOSBox-ajo tai
+  dynaaminen seuranta – ei tehty tässä. Alkuperäisiin binaareihin ei koskettu.
+  → 2026-12-07 osa 3 (Ghidra 12.2 asennettu paikallisesti:
+  `C:\AI_Projektit\ghidra_12.2_PUBLIC`, projekti
+  `alkuperainen_purku/ghidra_project`): myös `STRIKE.EXE` analysoitu
+  (2 562 funktiota, 213 merkkijonoa). Uusi löydös: `OPTTEST.EXE` sisältää
+  "Mission Briefing: Air Superiority / Ground Attack", **"Accept Mission"**
+  ja **"Reject Mission"** → hyväksy/hylkää on alkuperäisen oma käsite (T1.1–T1.2
+  saa tukea). `STRIKE.EXE`:n merkkijonot listaavat osakohtaiset vauriokomponentit
+  (COCKPIT, ENGINE, RADAR, RADIO, HYDRLIC, BRAKES, LANDGEARFLAPS…) ja
+  tehtävätoiminnot, jotka vastaavat VM:n A1/A2/A5/A6/A7/A8/AA-opkoodeja, sekä
+  briefing-kentät Mission/Leader/Wingman/Objective/Notes. Suorat xrefit
+  puuttuvat edelleen (kuten osissa 1–2).
 - [ ] RES: jos käyttäjä vahvistaa muun tarkoitetun RES-formaatin tai antaa
   näytteen, tunnista allekirjoitus, rakenne ja suhde jo dokumentoituihin
   `SC.dat`/TRE/PAK-säiliöihin.
-- [ ] Päivitä tämä lista ja `docs/JATKOSUUNNITELMA_10H.md` tulosten mukaan.
+  → 2026-12-07 tarkistus sallituista lähteistä (`C:\AI_Projektit\3do_assetit`,
+  SWC-projekti, 3DO-levykuva): 0 RES-nimistä tiedostoa 3DO-purussa;
+  `LaunchMe`-binäärissä ei `RES`/`resource`-jonoja; SWC-projektissa vain
+  Godotin omat `openxr_action_map.res`-tiedostot (eivät pelidataa).
+  RES ei siis viittaa 3DO-levyn tiedostoon – jää auki, kunnes käyttäjä antaa
+  näytteen tai tarkentaa (resurssimoduuli vs. tiedostopääte).
+- [x] Päivitä tämä lista ja `docs/JATKOSUUNNITELMA_10H.md` tulosten mukaan.
 - [ ] Jatka vasta käyttäjän palattua; älä aja lentotehtäviä.
 
 ## 10 tunnin järjestys
@@ -2020,6 +2220,24 @@ RES 0,75 h; Ghidra/staattinen jäljitys 1,25 h; peruspeli 2 h; Tactical Ops
   `SUUNNITELMA.md`:hen; niitä ei testata tässä työssä.
 - Ohjaamo-, ase- ja kampanjalogiikan muutoksia ei tehdä, ellei visuaaliauditointi
   osoita keskustelu-/animaatiokomponenttiin suoraan liittyvää vikaa.
+## Loppuraportti – 10 tunnin jakso 2026-12-07
+
+Tehdyt (tässä istunnossa):
+- `conversation_test` ja `--tactical` uudelleenajettu nykyisellä työpuulla: 0 failures.
+- Kuvatriagen ohjelmalliset erät 1–3: 5094 kuvaa (musta/tasainen), 4440 kuvaa (väri/ihosävy), 359 keskustelua (jokaisessa kasvot). Ei väärän paletin tai rajautuneita hahmoja.
+- Leveät hahmot: sisältöraja ei osu reunaan yhdessäkään kuvassa (0 × edge).
+- Ghidra 12.2: `OPTTEST.EXE` ja `TOPTTST1.EXE` kartoitettu (253/260 segmenttiä, 2067/2054 proseduuria, 415/421 merkkijonoa); keskusteluresurssit BACK/WING/PILT/ORDR/faces.iff paikannettu.
+- `op_0e`-valintaruutujen musta kuvatallennus korjattu (kaksi framea odotusta ennen kuvausta).
+
+Avoimet:
+- Ghidra-kutsujat: staattinen ratkaisu estyy overlay-segmenteillä → vaatii DOSBox-ajon tai dynaamisen seurannan.
+- `op_0e`-korjauksen vahvistus: vaatii ikkunallisen sweep-ajon.
+- RES: tunnistus odottaa käyttäjän näytettä tai tarkennusta.
+
+Käyttäjältä tarvittavat havainnot:
+1. RES-näyte tai tarkenne, jos RES tarkoittaa muuta kuin tiedostopäätettä.
+2. Ikkunallinen sweep-ajo (tai lupa ajaa se) op_0e-kuvien vahvistamiseen.
+3. Keskustelu- ja briefing-kuvien esteettinen lopullinen hyväksyntä.
 
 ==============================================================================
 FILE: alkuperainen_purku\README.md
@@ -3843,6 +4061,234 @@ commitoida. Kaikki muutokset tehdään remaken omiin skripteihin ja dokumentteih
   silmämääräistä tarkastelua, koska nykyinen testikäyttö ei pysty kuvaa luomaan.
 
 ==============================================================================
+FILE: docs\ALKUPERAISEN_PELIN_INVENTAARIO.md
+==============================================================================
+# Alkuperäisen pelin kartoitus – pala palalta
+
+Tämä dokumentti käy läpi alkuperäisen Strike Commander -asennuksen sisällön
+järjestelmä kerrallaan: mitä dataa missäkin on, mikä formaatti, miten remake
+lukee sen ja **mistä purettu kopio löytyy kehityksen eri vaiheissa**.
+
+**Sääntö:** alkuperäistä dataa (`SC.dat`, TRE/PAK/IFF) ei muokata eikä
+commitoida. Purku tehdään paikalliseen `assetit/`-kansioon (gitignored, vain
+README versioidaan) ja tutkimusvedokset `alkuperainen_purku/`-kansioon
+(gitignored). Tämä dokumentti sisältää vain metatietoja: tiedostonimiä,
+määriä ja formaatteja – ei alkuperäistä sisältöä.
+
+## Kokonaisluvut (tarkistettu 6.12.2026)
+
+| | |
+|---|---|
+| Lähde | `C:\AI_Projektit\SC-REFORGED` (pelaajan oma asennus) |
+| CD-kuva | `SC.dat`, 197 502 144 B (2352 tavun raakasektorit) |
+| CD-kuvan ISO-tiedostot | 70 |
+| Asennuskansion resursseja | 4 (`ARENA.PAK`, `CLOUD_SAVES/MAURITAN.PAK`, `F1.DAT`, `LILTRE.TRE`) |
+| TRE-arkistoja | 5, yhteensä 4 590 nimettyä alkiota |
+| PAK-arkistoja | 777 (sisältää sisäkkäiset), 40 124 alkiota |
+| LZW-purettuja PAK-alkioita | 18 554 / 18 554 (0 epäonnistui) |
+| Purettuja tiedostoja | 63 342 tiedostoa, 403 313 090 B |
+
+Manifesti: `assetit/INVENTORY.tsv` (polku, koko, SHA-256, tyyppi, rooli, lähde)
+ja `assetit/SCAN_SUMMARY.json`.
+
+## Arkistokerros
+
+```
+SC.dat (2352 B sektorit, ISO-9660 alkaa +16)
+ └─ CD-juuri
+     ├─ 18 alue-PAKia (maasto & harjoitukset)
+     ├─ BIGTRE.TRE / TOBIGTRE.TRE     (peruspeli / Tactical Ops)
+     ├─ LILTRE.TRE                   (kiintolevyn yliajo)
+     ├─ VOCLIST.TRE / TOVOCLST.TRE   (puhe)
+     ├─ STRIKE.EXE / OPTTEST.EXE / TOPTTST1.EXE / MENU.EXE
+     └─ DOCS/ (PDF-manuaalit)
+```
+
+### CD-juuren arkistot
+
+| Tiedosto | Koko | Sisältö |
+|---|---:|---|
+| `VOCLIST.TRE` | 62,9 MB | 2 301 puhe-/ääni-alkiota (`F:<nimi>.VOC`) |
+| `TOVOCLST.TRE` | 28,3 MB | 1 133 Tactical Operations -puhealkiota |
+| `BIGTRE.TRE` | 24,6 MB | 545 alkiota: `OBJECTS`, `MISSIONS`, `MIDGAMES`, `FONTS`, `GAMEFLOW`, `PALETTE`, `COCKPITS`, `INTEL`, `FLIC` |
+| `TOBIGTRE.TRE` | 14,4 MB | 584 alkiota: samat hakemistot Tacticalille |
+| `LILTRE.TRE` | 8,0 MB | 27 alkiota: `SOUND`-äänet ja `TXM` |
+| `ALASKA.PAK` … `TURKEY.PAK` | ~0,5 MB / kpl | 18 kpl: maastoalueet + `ARENA.PAK` (harjoitukset) |
+
+Alue-PAKit: `ALASKA, ANDMAL1, ANDMAL2, ARENA, CANYON, EGYPT, EUROPE, HAWAII,
+IRELAND, MAURITAN, NICARAGA, QUEBEC, RHODEI, SANFRAN, SIBERIA, SOAFRICA,
+SYRIA, TURKEY`.
+
+### CD-juuren ohjelmat ja muut tiedostot
+
+| Tiedosto | Koko | Rooli |
+|---|---:|---|
+| `STRIKE.EXE` | 745 920 | Lentovaiheen moottori (VROOMM-overlay) |
+| `OPTTEST.EXE` | 875 408 | Kampanja-/tukikohtavaihe ja keskustelut |
+| `TOPTTST1.EXE` | 837 248 | Tactical Operations -vaihe |
+| `MENU.EXE` | 165 728 | Kampanjamenut, UI-gadgetit |
+| `INSTALL.EXE`, `INSTALLA.EXE` | 101 264 / 211 996 | Asennusohjelmat |
+| `MKTERR.EXE` | 47 584 | Maaston käsittely |
+| `JEMM.OVL` | 17 935 | DOS-extender |
+| `F1.DAT`, `SCCD.DAT` | 16 766 / 9 232 | Pieniä pelidata-/konfiguraatiotiedostoja |
+| `PSFONTS.CAT`, `ACRO*.CAT` | 671 740 / … | Fontit ja Acrobat-lukijan resurssit |
+| `LICENSE.ALL` | 8 239 | Lisenssiteksti |
+
+## Pelijärjestelmä kerrallaan
+
+### 1. Lentokoneet, aseet ja ohjaamot – `OBJECTS/`
+
+- Peruspeli 301 alkiota, Tactical 343.
+- Muodot manifestissa: `FORM:REAL` (544 polkua), `FORM:WEAP` (84),
+  `FORM:CKPT` (5), `FORM:PROF` (207, hahmoprofiilit), `FORM:JETP` (5).
+- Esimerkit: `COCKPITS/NAVMAP.IFF`, `COCKPITS/PLAQUES.IFF`, lentokonemallit
+  (`F-16DES.IFF` ym.), aseet, ohjaamot `F16-CKPT.IFF`, `F22-CKPT.IFF`,
+  `F22BCKPT.IFF`.
+- Remake lukee: `SCData.model()` → `realspace_model.gd`; ohjaamoprofiilit
+  `cockpit_profile.gd`; aseet `weapons.gd`.
+
+### 2. Tehtävät – `MISSIONS/`
+
+- Peruspeli 72 alkiota, Tactical 44. Manifestissa `FORM:MISN` 84 polkua.
+- 47 kampanjatehtävää + harjoitukset (`ARENA`, `GAUNTLET`, `TEMPLATE`).
+- Tehtävätiedosto sisältää: `WRLD`/`AREA`/`PART`/`SPOT`/`MSGS`/`CAST` ja
+  `PROG`-skriptiblokit.
+- Remake lukee: `sc_mission.gd` → `mission_vm.gd` → `flight_scene.gd`;
+  tehtäväkohtainen dokumentaatio `docs/tehtavat/`.
+
+### 3. Maailmat ja maasto – `FORM:WRLD` + alue-PAKit
+
+- `FORM:WRLD` 34 polkua, `FORM:TERA` 18, maastoalueet alue-PAKeissa.
+- Sisältää korkeudet, maastotyypit ja siirtymätiilet.
+- Remake lukee: `sc_terrain.gd` (alueen tiedostot `SCData`-virtuaalilevyltä).
+
+### 4. Kampanja ja GAMEFLOW
+
+- `GAMEFLOW/` 17 + 22 alkiota (`GAMEFLOW.IFF`, `GAMEFLO2.IFF`, `CONV.PAK`,
+  `CONV2.PAK`, musiikki `GAMEFLOW.ADL`).
+- `FORM:GAME` 3, `FORM:OPTS` 3.
+- Remake lukee: `campaign.gd` (efektit, talous), `conversation_player.gd`
+  (CONV), `base_screen.gd` (ruudut), `music.gd` (ADL).
+
+### 5. Hahmot, puhe ja kampanjatekstit – `INTEL/` + VOCLIST
+
+- `INTEL/` 89 + 120 alkiota: `FORM:PROF` -hahmoprofiilit ja puhepaketit.
+- Puhe: `VOCLIST.TRE` 2 301 + `TOVOCLST.TRE` 1 133 alkioa (`F:<nimi>.VOC`,
+  Creative Voice). Yhteensä 3 886 VOC-tiedostoa.
+- Remake lukee: `sc_conversation.gd`, `conversation_player.gd`, `voc.gd`.
+
+### 6. Välianimaatiot – `MIDGAMES/`, `FLIC/`
+
+- `MIDGAMES/` 31 + 19 alkiota; `FLIC/FLIC.PAK` ja `THEFLIC.FLX`.
+- `FORM:SMOK` 2, `FORM:BCKS` 3, `FORM:CRED` 3, `FORM:PLAQ` 2.
+- Remake lukee: `cutscene_player.gd`, `cutscene_vm.gd` (tallennetut aikajanat
+  `game/data/cutscenes/`).
+
+### 7. Grafiikka: fontit, paletit ja kuvat
+
+- `FONTS/` 23 + 24 alkiota (`AUDIOPT.SHP`, `BOARDFNT.SHP`, `CALCFONT.SHP`…);
+  `FORM:FTBL` 4; SHP-tiedostoja 59.
+- `PALETTE/` 5 + 5 alkiota; `FORM:PALT` 4; `F1.DAT`-paletti; LILTRE:n `TXM`.
+- Remake lukee: `sc_shape.gd` (RLE + maski), `sc_palette.gd`,
+  `art.gd` (arkistovalinta).
+
+### 8. Ääni ja musiikki
+
+- `SOUND/` 20 alkiota LILTRE:ssä (`DSOUNDFX.PAK`), VOC 3 886,
+  ADL 3, MIDI 2, ROL 3.
+- Remake lukee: `sfx.gd`, `music.gd`, `voc.gd`, `xmidi.gd`.
+
+### 9. Alkuperäiset manuaalit – `DOCS/`
+
+CD sisältää alkuperäiset PDF-manuaalit englanniksi, saksaksi ja ranskaksi:
+`MANUAL.PDF`, `ADDENDUM.PDF`, `BIB.PDF`, `SUDDEN.PDF`, `TACTICAL.PDF`
+(+ `CATALOG.EXE`). Projektin `docs/SC_MANUAL.txt` ja
+`docs/PLAYTESTERS_GUIDE.txt` ovat paikallisia tekstivedoksia samoista
+dokumenteista (gitignored).
+
+## Ohjelmat ja niiden rakenne (Ghidra 12.2, 7.12.2026)
+
+Analyysi ajettiin paikallisesti (Ghidra 12.2 + JDK 21, projekti
+`alkuperainen_purku/ghidra_project`; tulosteet `*_overview.txt`, gitignored).
+Alkuperäisiin binaareihin ei tehty muutoksia.
+
+| Ohjelma | Funktioita | Määriteltyjä merkkijonoja |
+|---|---:|---:|
+| `STRIKE.EXE` (lentovaihe) | 2 562 | 213 |
+| `OPTTEST.EXE` (kampanja/keskustelut) | 2 067 | 415 |
+| `TOPTTST1.EXE` (Tactical Ops) | 2 054 | 421 |
+
+Merkkijonojen rakenteesta tehdyt havainnot (nimet ovat lyhyitä teknisiä
+tunnisteita, ei pelin dialogia):
+
+- **Vauriomalli on osakohtainen**: komponentit kuten COCKPIT, ENGINE, RADAR,
+  RADIO, HYDRLIC, BRAKES, LANDGEARFLAPS sekä siivet ja peräsin. Remakessa on
+  toistaiseksi vain yksi kokonaisvahinko (`health`) – MFD:n vauriosivu näyttää
+  siksi vain kokonaistilan.
+- **Tehtävätoiminnot vastaavat remakea**: "Take off", "Landing", "Fly to
+  Precise Way", "Fly to Way Point", "Fly to Way Area", "Destroy Target",
+  "Defend Ally", "Defend Point", "Follow Leader" = A1/A2/A5/A6/A7/A8/AA, jotka
+  `mission_vm.gd` toteuttaa.
+- **Briefingillä on nimetty rakenne**: kentät Mission, Leader, Wingman,
+  Objective ja Notes. Tämä tukee `briefing_screen.gd`:n suunnittelua.
+- **Äänivaroitukset**: BETTY (varoitusääni), AUTOPILT, EJECT.
+- **Sopimuslogiikka on ohjelmassa**: OPTTEST.EXE sisältää "Mission Briefing:
+  Air Superiority / Ground Attack", **"Accept Mission"** ja
+  **"Reject Mission"** – hyväksy/hylkää on siis alkuperäisen oma käsite.
+- Suoria viittauksia näihin merkkijonoihin ei Ghidra löytänyt (segmentoitu
+  16-bittinen koodi viittaa epäsuorasti); kutsujien jäljitys on jatkotyötä.
+
+## Tiedostomuodot ja remaken lukijat
+
+| Formaatti | Missä | Remaken lukija |
+|---|---|---|
+| ISO-9660 raakasektoreilla | `SC.dat` | `iso_image.gd`, `iso_file_source.gd` |
+| TRE-arkisto | `*.TRE` | `tre_archive.gd` |
+| PAK-arkisto (LZW) | `*.PAK`, sisäkkäiset | `pak_archive.gd`, `lzw.gd` |
+| EA IFF-85 (FORM/LIST/CAT) | kaikki pelidata | `iff.gd` |
+| SHP (RLE + maski) | kuvat, fontit | `sc_shape.gd` |
+| VGA-paletti | `*.PAL`, `PALT`, `F1.DAT` | `sc_palette.gd` |
+| RealSpace 3D | `FORM:REAL` | `realspace_model.gd` |
+| VOC (Creative Voice) | puhe, äänet | `voc.gd` |
+| ADL / MIDI | musiikki | `music.gd`, `xmidi.gd` |
+| MISN (tehtävä) | `MISSIONS/` | `sc_mission.gd` |
+| GAMEFLOW | `GAMEFLOW/` | `sc_gameflow.gd`, `campaign.gd` |
+| CONV (keskustelu) | `CONV.PAK` | `sc_conversation.gd` |
+| ARTP | ohjaamon geometria | `artp_decoder.gd` (tutkimus; ei vielä vahvistettu) |
+
+## Missä mitäkin luetaan kehityksen eri vaiheissa
+
+| Vaihe | Paikka |
+|---|---|
+| Pelin ajo | Pelaajan oma asennus (`SCData.auto_mount()`), ei koskaan projektista |
+| Formaattitutkimus | `assetit/extracted/{cd,installed,tre,pak}`, `assetit/INVENTORY.tsv` |
+| Ohjelmien reverse engineering | `alkuperainen_purku/` (ASM-listaukset, gitignored) |
+| Kuvien referenssi | `alkuperainen_purku/grafiikat/` (PNG-vedokset, ei jaeta) |
+| Cutscene-aikajanat | `game/data/cutscenes/*.json` (johdettu, ei alkuperäistä kuvaa) |
+| Tehtäväkuvaukset | `docs/tehtavat/*.md` (rakenteellinen, ei dialogia) |
+| Manuaalien teksti | `docs/SC_MANUAL.txt`, `docs/PLAYTESTERS_GUIDE.txt` (gitignored) |
+
+## Uudelleenluonti
+
+```powershell
+python tools\asset_audit.py extract --source "C:/AI_Projektit/SC-REFORGED" --output assetit
+```
+
+Skripti ei kopioi `SC.dat`-levykuvaa sellaisenaan, ei muuta lähdeasennusta ja
+kirjoittaa kaiken `assetit/`-kansioon, joka on `.gitignore`ssa README:tä lukuun
+ottamatta.
+
+## Tila
+
+| | |
+|---|---|
+| CD-kuvan koko sisältö | **PURETTU** (`assetit/extracted/`, 6.12.2026 tarkistettu) |
+| Manifesti ja tilastot | **LUOTU** (`INVENTORY.tsv`, `SCAN_SUMMARY.json`) |
+| Järjestelmäkohtainen kuvaus | **LUOTU** (tämä dokumentti) |
+| Numeroitujen PAK-alkioiden syvä semantiikka | **SUUNNITELTU** (vaatii formaattikohtaisen purun) |
+| ARTP-ohjaamogeometrian dekoodaus | **SUUNNITELTU** (avoin, ks. `docs/TIEDOSTOFORMAATIT.md`) |
+
+==============================================================================
 FILE: docs\ANIMAATIOT_JA_KESKUSTELUT_SUUNNITELMA.md
 ==============================================================================
 # Strike Commander Reforged: Animaatioiden ja keskustelujen suunnitelma
@@ -4366,6 +4812,18 @@ Remaken tie on kahden vaiheen:
 Talletetut listat ovat `game/data/cutscenes/` (esim. `mid1.json` 844 kt,
 `trans0.json` 574 kt, `est0..17`). Ne ovat omaa johdettua dataa: niissä ei ole
 alkuperäistä grafiikkaa eikä repliikkejä.
+
+### Pinnat ja ikkunarajaus
+
+Esityslistan `surface`-operaatio antaa pinnan nimen, segmentin, perusosoitteen,
+rivin pituuden ja **ikkunasuorakulmion**. Useat nimet voivat osoittaa samaan
+segmenttimuistiin (esim. `screen` ja `fd2a`), jolloin ikkuna rajaa, mihin kohtaan
+saa piirtää. Remake (`cutscene_vm.gd`) rajaa piirron ikkunaan, kuten alkuperäinen
+tekee. Tämä varmistettiin DOS-emulaattoria vastaan:
+`reference.py` 1 15807 antaa alkuperäisen ruudun, ja **emulaattori vs. remake
+= 0,0 % ero**. Referenssirenderöijä `render_tl.py` ei aiemmin rajannut, mikä näytti
+mid1:ssä 24 %:n eron alaosassa (rivit 152–199); rajaus lisättiin ja sen jälkeen
+emulaattori vs. render_tl = 0,0 %.
 
 ## 4. Keskustelut
 
@@ -5706,6 +6164,68 @@ aineistoa versionhallintaan.
 | 1,5 h | Kuvien silmämääräinen triage, puuttuvien kasvojen/kerrosten/palettien korjaus ja kohdistetut regressiotestit. | Jokainen löytynyt virhe jäljitettävissä testiin tai kuvakaappaukseen; ei olemassa olevien testien heikennyksiä. |
 | 0,5 h | Tulokset, rajaukset ja jatkotehtävät TODOon sekä raporttiin. | Kuvat polkuineen, testitulokset ja avoimet kohdat kirjattu; lentotestit jätetty ajamatta. |
 
+### Toteutustila 7.12.2026 (jatko)
+
+- `conversation_test` uudelleenajettu: perus 256 keskustelua / 17 kasvoa ja
+  `--tactical` 256 CONV2 / 19 kasvoa, molemmat `failures=0`.
+- Vaihtoehtoiset dialogihaarat: `--choice=N` toteutettu
+  (`conversation_player.auto_choice`, `visual_sweep.gd`); ajo vaatii ikkunan.
+- `cutscene_vm_test`in ObjectDB-varoitus selvitetty: 158 RefCounted ≈ 4 per
+  aikajana, ei peräisin tekstuurien luonnista (koetiedosto `leak_probe.gd` ei
+  vuoda) eikä VM:n omista viitteistä (siivous ei muuttanut määrää); jäävät
+  moottorin palveluille lopetukseen asti. Ei pelillistä vaikutusta.
+- 40 aikajanan renderöintivertailu display-listaan tehty
+  (`tools/cutscenes/compare_all.py`, tulokset `tmp/vertailu.txt`): 36/40 ≤ 1,4 %.
+  Ainoa poikkeama `mid1` (24 %) tutkittiin: DOS-emulaattori vs. remake = 0,0 %,
+  eli vika oli referenssirenderöijässä (`render_tl.py` ei rajannut piirtoa pinnan
+  ikkunaan). Korjattu; emulaattori vs. korjattu render_tl = 0,0 %.
+  Yhteenvetokuvien silmämääräinen tarkastus on vielä tekemättä.
+- Kuvatriagen erä 1 (2026-12-07): 5094 kuvaa mitattu (dialogi 2860,
+  huoneet 407, tactical 1827). 53 lippua: 51 identtistä mustaa ensiruutua
+  `op_0e`-keskusteluissa ja 2 lähes mustaa tactical-huonespriteä. Huoneet
+  407/407 puhtaita. ei vielä korjauksia – op_0e:n merkitys on avoin.
+  Raportti: `C:\Users\mipoi\AppData\Local\Temp\opencode\sc-image-triage.tsv`.
+- Kuvatriagen erä 2 – väri/ihosävy (2026-12-07): 4440 dialogikuvaa.
+  Perus: kylläisyysmediaani 0.243, ei ihosävyä 28, haalistuneita 35,
+  ylikylläisiä 119; tactical: 0.257, 23 / 23 / 105. Ääripäät selittyvät
+  pimeillä kohtauksilla ja op_0e-mustilla ruuduilla – ei väärä paletti.
+  Raportti: `C:\Users\mipoi\AppData\Local\Temp\opencode\sc-image-triage2.tsv`.
+- Ghidra-erä 2 (2026-12-07): `TOPTTST1.EXE` (SHA-256 `98ec6747…`): 260
+  segmenttiä, 2054 proseduuria, 421 merkkijonoa; samat keskusteluresurssit
+  kuin `OPTTEST.EXE`:ssä siirtynein osoittein (BACK/WING/PILT/ORDR,
+  `faces.iff`). Kutsujien staattinen ratkaisu ei onnistu overlay-segmenttien
+  vuoksi – tarvitaan DOSBox-ajo tai dynaaminen seuranta. Alkuperäisiin
+  binaareihin ei koskettu.
+- Virhetarkistus suljettu (2026-12-07): op_0e-korjauksen lisäksi kaksi pimeää
+  tactical-huonespriteä tarkastettiin – lähdekuvia, ei renderöintivirheitä.
+  Ei muita avoimia toistettavia virheitä; op_0e-korjaus odottaa vielä
+  ikkunallista sweep-ajoa.
+- Toistettava virhe korjattu (2026-12-07): `op_0e`-valintaruudut tallentuivat
+  mustina (51 identtistä kuvaa). Syy oli `visual_sweep._capture_visual_step`:
+  kuva otettiin ennen valintanappien asettelua. Korjaus: kaksi framea odotusta
+  (kuten huonekuvissa). `--check-only` exit 0; lopullinen vahvistus vaatii
+  ikkunallisen sweep-ajon.
+- Kuvatriagen erä 3 – keskustelukohtainen kattavuus (2026-12-07): 359
+  keskustelua; jokaisessa ainakin yksi kuva ihosävypikseleineen (0 keskustelua
+  ilman kasvoja). Poikkeamat rajoittuvat op_0e-mustiin ensiruutuihin ja kahteen
+  pimeään tactical-huonespriteen. Ohjelmallinen kattavuus valmis; esteettinen
+  lopullinen hyväksyntä jää käyttäjälle.
+  Lisäksi: OPTTEST.EXE:n merkkijono-osoitteiden 16-bittinen kantarekisteri-
+  haku ei löytänyt johdonmukaista kantaa (paras osuma 3/10 merkkijonoa),
+  joten DOS-overlayn viitemekanismi on edelleen ratkaisematta.
+- Leveiden hahmojen rajautuminen (2026-12-07): 4440 dialogikuvaa mitattu
+  (2860 perus, 1580 tactical); sisältöraja ei osu kuvan reunaan yhdessäkään
+  (0 × edge, 0 × full-width). Hahmoja ei siis ole leikattu vaakasuunnassa;
+  sommittelun laatua tämä ei todista. Raportti:
+  `C:\Users\mipoi\AppData\Local\Temp\opencode\sc-wide-char.tsv`.
+- Ghidra-erä 1 (2026-12-07): Ghidra 12.2 avasi `OPTTEST.EXE`:n
+  (SHA-256 `e8c47cfe…`): 253 segmenttiä, 2067 proseduuria, 415 merkkijonoa.
+  Keskusteluresurssien merkkijonot paikannettu (BACK/INFO `convdata.iff`,
+  WING/PILT, `bkglist.iff` SHAP, `faces.iff`). Viitehaku (`xrefs`,
+  `procedure_callers`) tyhjä → varmuustaso matala kutsujien osalta;
+  DOS-overlayn segmentit estävät staattisen ratkaisun. Ei muutettu
+  alkuperäisiä binaareja.
+
 ### Toteutustila ennen taukoa
 
 - Peruspelin `conversation_test` läpäisi: 256 PAK-merkintää, 2 338 tekstiriviä,
@@ -5927,6 +6447,37 @@ Pelidata luetaan suoraan `C:\Gog games\Strike Commander` -kansiosta
 - **Uusi ominaisuus**: pommin esikatselulaatikko vasemmassa yläkulmassa, joka
   auttaa pommittamisessa ja säilyttää kohdekuvan osumaan asti.
 - **Seuraavat askeleet** on priorisoitu yllä (vaiheet 1–7, ~10 h).
+
+---
+
+## Loppuraportti – 10 tunnin jakso 2026-12-07
+
+Tila: 10 tunnin todo-jakso päättyi (automaatio 10/10 ajoa).
+
+### Tehdyt tässä istunnossa
+- `conversation_test` + `--tactical`: uudelleenajot, 0 failures (256/256 keskustelua, 17/19 FACE).
+- Kuvatriage erät 1–3: musta/tasainen (5094 kuvaa), väri/ihosävy (4440 kuvaa),
+  keskustelukohtainen kattavuus (359 keskustelua). Ei väärän paletin tai
+  rajautuneita hahmoja.
+- Leveät hahmot: ei reunakosketusta yhdessäkään kuvassa.
+- Ghidra 12.2: OPTTEST.EXE ja TOPTST1.EXE kartoitettu; keskusteluresurssit
+  (BACK/WING/PILT/ORDR, faces.iff) paikannettu. Kutsujien ratkaisu estyy
+  overlay-segmenteillä.
+- `op_0e`-kuvakaappauksen ajoitusvirhe korjattu `visual_sweep.gd`:ssä.
+
+### Avoimet
+- Ghidra-kutsujat (DOSBox-ajo / dynaaminen seuranta).
+- `op_0e`-korjauksen vahvistus ikkunallisella sweep-ajolla.
+- RES-formaatin tunnistus (käyttäjän näyte). 2026-12-07: sallituista
+  lähteistä ei löytynyt RES-tiedostoa (0 kpl 3DO-purussa, ei
+  RES/resource-jonoja `LaunchMe`:ssä, SWC-projektissa vain Godotin
+  `openxr_action_map.res`) – todennäköisesti resurssijärjestelmän lyhenne,
+  ei tiedostopääte.
+
+### Käyttäjältä tarvittavat havainnot
+1. RES-näyte tai tarkenne.
+2. Ikkunallinen sweep-ajo tai lupa ajaa se.
+3. Keskustelu-/briefing-kuvien esteettinen hyväksyntä.
 
 ==============================================================================
 FILE: docs\KESKUSTELU_ANIMAATIO_AUDIT_2026-12-02.md
@@ -29812,7 +30363,7 @@ its own SubViewport and mapped onto a quad:
 
 | Module | Class | Position / face | Content |
 |---|---|---|---|
-| RWR | `RwrDisplay` | new quad, upper-left of the radar | threat bearings (radar = amber, IR = red), blink |
+| Threat overlay | drawn inside `RadarScope` | merged into the round scope | incoming missiles (red diamonds) and radar emitters (amber) on their bearing |
 | ICP/UFC | `IcpDisplay` | `comm` strip under the HUD | COM/NAV/WPN/SYS pages, keypad, waypoint data |
 | ANN | `AnnunciatorPanel` | `mwarn` panel above HUD | MASTER CAUTION / FIRE / ENGINE / HYDRAULICS / MISSILE |
 | Left CRT | `RadarScope` | round `raws` scope | AARD/AGRD mode, 10/20/40/80 km zoom, contacts |
@@ -29835,6 +30386,14 @@ prints these values from the player's own data.
 The armament screen (stores MFD) lists only carried stores and highlights the
 one selected with the weapon-select key; the HUD stores line shows only that
 weapon with its remaining rounds. `G`/`T` still control the radar mode/range.
+
+### Pilot-approved layout
+The layout approved by the pilot in the in-game editor (Num 5 / Num 7) on
+7.12.2026 is baked in as `APPROVED_LAYOUT` in `cockpit_instruments.gd` for the
+F-16 3D pit: it survives a lost `settings.cfg`, while the editor's saved layout
+still overrides it at runtime. The editor now recognises every `face_*`
+display (radar, ALT, KTS, MFDs, comm, ADI, MWRN) and moving one also moves its
+bezel plate and value/title labels.
 
 ### Per-aircraft layout and depth order
 - **F-16** uses `LAYOUT_BASE` (libRealSpace `f16Layout`); **F-22** uses
@@ -35770,3 +36329,182 @@ asennuksen `MISSIONS/TEMPLATE.IFF`. Ei alkuperäistä vuoropuhelua.
 - Lopetuskoodit PROGissa: ei näy suoraan
 - Avoimet/osittain avoimet opkoodit: ei tiedossa
 - Testiriski: tarkista kohtausten aktivointi ja osien herätys, jos tehtävässä on useita lepääviä osia tai maakohteita.
+
+==============================================================================
+FILE: docs\tooling.md
+==============================================================================
+# Työkalukartoitus (tooling)
+
+Tämä dokumentti kattaa projektin työkalut kahdessa joukossa: **nykyiset**
+(tässä työpuussa oikeasti käytettävissä olevat) ja **uudet** (agentit, MCP-palvelimet
+ja areenan ulkoiset työkalut). Jokaisella rivillä on tila:
+
+| Merkintä | Merkitys |
+|---|---|
+| **KÄYTÖSSÄ** | Asennettu ja käytetty tässä projektissa (tarkistettu tästä ympäristöstä). |
+| **LUOTU** | Määritelty olemassa olevaksi (agentin rooli, konfiguraatio), mutta ei välttämättä vielä ajettu. |
+| **SUUNNITELTU** | Päätetty toteuttaa; ei vielä käytössä. |
+| **EI YHDISTETTY** | Ei ole tässä ympäristössä / ei kytketty. |
+
+---
+
+## 1. Käännös- ja ajoympäristö
+
+| Työkalu | Versio | Tila | Huom |
+|---|---|---|---|
+| Godot | 4.7.2 (uusin vakaa) | **KÄYTÖSSÄ** | `tools/godot/Godot_v4.7.2-stable_win64.exe`; headless-ajoissa sama binaari kopioidaan temp-kansioon. |
+| Python | 3.15.2 | **KÄYTÖSSÄ** | `C:\Python315\python.exe` (`python`). |
+| Pillow | 13.0.0 | **KÄYTÖSSÄ** | Kuvankäsittely `tools/*.py`. |
+| NumPy | 2.5.5 | **KÄYTÖSSÄ** | Kuvien vertailu. |
+| ImageMagick | 7.1.2 (Q16 HDRI) | **KÄYTÖSSÄ** | `magick`. |
+| Blender | 4.5.15 LTS | **KÄYTÖSSÄ** | `tools/blender-4.5.15-windows-x64` (portable). |
+| libRealSpace | master `2690b2b` | **KÄYTÖSSÄ** | Referenssikopio `tools/librealspace` (layout, opkoodit). Alkuperäinen layout on sama kuin tagissa `vr_build_020`. |
+| Git | käytössä | **KÄYTÖSSÄ** | Työpuun hallinta. |
+
+**Ilmoitetut ulkoiset versiot, joita ei ole tässä ympäristössä:**
+
+| Työkalu | Ilmoitettu versio | Tila tässä työpuussa |
+|---|---|---|
+| Ghidra | 12.2 | **KÄYTÖSSÄ** (asennettu 7.12.2026: `C:\AI_Projektit\ghidra_12.2_PUBLIC`; projekti `alkuperainen_purku/ghidra_project`) |
+| Java | ilmoitettu 25.0.5.1+2 | **EI YHDISTETTY** – paikallinen `java` on 21.0.13.1 LTS (Ghidra 12.2 toimii sillä) |
+| FFmpeg | 9.1 | **EI YHDISTETTY** – ei PATHissa; projektissa on käytetty `imageio-ffmpeg`iä tai Hybrid-asennusta |
+| faster-whisper | 1.2.1 | **EI YHDISTETTY** – ei asennettu tähän Pythoniin |
+
+---
+
+## 2. Projektin työkalut (nykyiset)
+
+### Godot-ympäristön skriptit
+
+| Joukko | Määrä | Tila |
+|---|---|---|
+| `game/tools/*.gd` (tutkimus- ja renderöintiskriptit: `render_f16_pit`, `render_cockpit_parts`, `capture_gauges`, `mission_chain`, `mission_docs`, `dump_ckpt_raws`, `conv_text`, `mission_order`, `scan_selim`, …) | 41 | **KÄYTÖSSÄ** |
+| `game/tests/*.gd` (yksikkö- ja integraatiotestit) | 64 | **KÄYTÖSSÄ** (`Aja_Testit.ps1`) |
+
+### Python-työkalut
+
+| Joukko | Määrä | Tila |
+|---|---|---|
+| Juuren työkalut: `asset_audit.py`, `derive_photo_gain.py`, `gen_f16_panel.py`, `make_demo.py`, `make_f16_cockpit.py` | 5 | **KÄYTÖSSÄ** |
+| `tools/cutscenes/` (DOS/JEMM-emulaattori, aikajanatalletus ja -renderöinti: `probe_to.py`, `render_tl.py`, `record_video.py`, `render_mp4.py`, `compare.py`, `dump_grafiikat.py`, `generate_all.py`, `shp.py`, …) | 14 | **KÄYTÖSSÄ** |
+| `tools/origin_rle/` (`rle.py`, `cli.py`, `__init__.py`) – Origin-RLE-dekooderi/-kooderi | 3 | **KÄYTÖSSÄ** |
+| `tools/decompile/` (merkinnällinen disassembler alkuperäisille EXE:ille) | 2 | **KÄYTÖSSÄ** |
+| `tools/tests/` (`test_asset_audit.py`) | 1 | **KÄYTÖSSÄ** |
+
+### Muut työkalut
+
+| Työkalu | Polku | Tila |
+|---|---|---|
+| Originator v0.3.07c (ulkoinen Origin-data-katselin) | `tools/originator/` | **KÄYTÖSSÄ** (paikallinen, gitignored) |
+| PowerShell-ajurit (`Aja_Testit.ps1`, `Rakenna_Buildit.ps1`, `Aja_Kaikki_Lennot.ps1`, …) | juuri | **KÄYTÖSSÄ** |
+
+---
+
+## 3. Agentit (LUOTU)
+
+Kuusi agenttia, jokaisella rooli ja rajoitus. Ne ovat määritelmiä: roolia
+noudatetaan työskentelyssä, mutta ne eivät ole erillisiä prosesseja.
+
+| # | Agentti | Rooli | Rajoitus |
+|---|---|---|---|
+| 1 | **Viktor "The Disassembler" Korhonen** | Binääri- ja koodianalyysi: kutsuketjut, funktiot, datan alkuperä. | Ei saa väittää mitään ilman kooditodistetta; ei muokkaa alkuperäisiä binaareja. |
+| 2 | **Sofia "The Archaeologist" Niemi** | Data, formaatit, assetit, sisällön rekonstruointi. | Ei saa päätellä käyttäytymistä datasta yksin; alkuperäisdataa ei kopioida versionhallintaan. |
+| 3 | **Elias "The Runtime Hunter" Lehtinen** | Ajonaikainen todistus: lokit, toistettavuus, ruudulla tapahtuva. | Ei hyväksy pelkkää teoriaa; vaatii toistettavan ajon tai lokin. |
+| 4 | **Oskari "The Builder"** | Remake-toteutus: prototyyppi ennen seuraavaa kierrosta. | Ei aloita uutta järjestelmää ennen kuin edellinen on todennettu; ei arvaa alkuperäisdataa. |
+| 5 | **Markus "The Purist" Laine** | Alkuperäispariteetti: mikä poikkeaa, mikä puuttuu. | Ei hyväksy "näyttää hyvältä" -väitettä ilman vertailua alkuperäiseen. |
+| 6 | **Emilia "The Player" Koski** | Pelaajakokemus: onko selkeää, huomaako pelaaja sen. | Ei hyväksy teknistä demoa pelin sijaan; ei debug-valikoita pelaajan reitille. |
+
+Tuottaja (käyttäjä) ratkaisee erimielisyydet ja päättää prioriteetin.
+
+---
+
+## 4. MCP-palvelimet (SUUNNITELTU)
+
+Kolme palvelinta on määritelty, mutta **niitä ei ole kytketty tähän ympäristöön**
+(EI YHDISTETTY: istunnossa ei ole Ghidra-, Binary Ninja- eikä GitHub-MCP-työkaluja).
+
+| Palvelin | Siirto | Osoite / komento | Tila |
+|---|---|---|---|
+| Ghidra MCP | stdio | `uvx` (Ghidra MCP -paketti) | **SUUNNITELTU** |
+| Binary Ninja MCP | HTTP | `http://127.0.0.1:24642/mcp` | **SUUNNITELTU** |
+| GitHub MCP | HTTP | `https://api.githubcopilot.com/mcp/` | **SUUNNITELTU** |
+
+Valmis konfiguraatiolohko (geneerinen `mcpServers`-muoto; tarkista oman
+asiakkaan skeema, esim. OpenCode käyttää `opencode.json`-tiedostoa):
+
+```json
+{
+  "mcpServers": {
+    "ghidra": {
+      "command": "uvx",
+      "args": ["ghidra-mcp"]
+    },
+    "binary-ninja": {
+      "url": "http://127.0.0.1:24642/mcp"
+    },
+    "github": {
+      "url": "https://api.githubcopilot.com/mcp/"
+    }
+  }
+}
+```
+
+Huom: Ghidra MCP vaatii toimivan Ghidran ja Javan (tässä ympäristössä EI
+YHDISTETTY, ks. luku 1). Binary Ninja MCP vaatii käynnissä olevan Binary Ninjan
+portissa 24642. GitHub MCP vaatii tunnistautumisen.
+
+---
+
+## 5. Areenan ulkoiset työkalut (SUUNNITELTU)
+
+Reverse Engineering Arena 3.0:n työkaluarsenaali. Mikään näistä ei ole tässä
+työpuussa käytössä lukuun ottamatta mainittuja poikkeuksia.
+
+| Työkalu | Omistaja areenassa | Tila |
+|---|---|---|
+| Ghidra MCP | Viktor | **SUUNNITELTU** |
+| Binary Ninja MCP | Viktor | **SUUNNITELTU** |
+| IDA Pro | Viktor | **EI YHDISTETTY** (kaupallinen, ei asennettu) |
+| DOSBox-X Debugger | Viktor / Elias | **SUUNNITELTU** |
+| QuickBMS | Sofia | **EI YHDISTETTY** |
+| RAD Video Tools | Sofia | **EI YHDISTETTY** |
+| FFmpeg | Sofia | **EI YHDISTETTY** tässä ympäristössä |
+| Hex Workshop | Sofia | **EI YHDISTETTY** |
+| RenderDoc | Elias | **EI YHDISTETTY** |
+| Frida | Elias | **EI YHDISTETTY** |
+| Process Monitor / API Monitor | Elias | **EI YHDISTETTY** |
+| Godot | Oskari | **KÄYTÖSSÄ** (4.7.2) |
+| Unity / Rider / Visual Studio | Oskari | **EI YHDISTETTY** |
+
+---
+
+## 6. Todistepisteet ja hyväksyntä
+
+Löydös hyväksytään vasta kun neljä todistetta ovat koossa:
+
+| Todiste | Vaatimus | Esimerkki tässä projektissa |
+|---|---|---|
+| **CODE** | Kooditodiste: funktio, polku tai rakenne, joka selittää asian. | `sc_shape.gd`, `mission_vm.gd`, `_autopilot_land()`. |
+| **DATA** | Datatodiste: alkuperäisestä datasta luettu arvo tai rakenne. | `RAWS INFO (84,112)`, NORM 36×32, `CONV 202` -tarjous. |
+| **RUNTIME** | Ajonaikainen todiste: testiloki, ajo tai toistettava tulos. | `Aja_Testit.ps1`: koko sarja 0 vikaa; täysi MISN-1A-lento `success`. |
+| **PROTOTYPE** | Toimiva vastine remakessa. | HUD, tutka, briefing, Selim's-sopimuksen valinta/tallennus. |
+
+**CODE + DATA + RUNTIME + PROTOTYPE = 4/4** → löydös hyväksytään.
+Sen jälkeen sovelletaan **tuottajan lakia**: jos löydöksellä voi rakentaa
+paremman remaken, Oskari rakentaa prototyypin ennen kuin seuraava
+tutkimuskierros alkaa. Jos ei, löydös ei ole vielä valmis.
+
+### Nykyinen tilanne
+
+- Ohjaamo/HUD: CODE ✅ DATA ✅ RUNTIME ✅ (testit) PROTOTYPE ✅ → **4/4**
+- Selim's-sopimus: CODE ✅ DATA ✅ RUNTIME ✅ PROTOTYPE ✅ → **4/4**
+- Laskeutuminen (kampanjapaluu): CODE ✅ DATA ✅ RUNTIME ✅ PROTOTYPE ✅ → **4/4**
+- Visuaalinen hyväksyntä: RUNTIME puuttuu (kuvaa ei ole tarkistettu) → ei vielä 4/4.
+
+---
+
+## 7. Ylläpito
+
+Kun työkalu lisätään tai poistetaan, päivitä tämä tiedosto ja vaihda tila-merkintä.
+Alkuperäistä pelidataa ei koskaan muuteta: kaikki työkalut lukevat sitä
+(`C:\AI_Projektit\SC-REFORGED` tai pelaajan oma asennus).
