@@ -15,9 +15,49 @@ signal back_requested
 ## Emitted by both buttons: true = continue to the loadout, false = back.
 signal closed(go: bool)
 
+const GREEN := Color(0.35, 1.0, 0.45)
+const AMBER := Color(1.0, 0.72, 0.25)
+const RED := Color(1.0, 0.35, 0.3)
+
 var mission_file := ""
 var campaign = null
 var data := {}
+var map_view = null   # BriefingMap, for the tests
+
+
+## Top-down route map: the NAV points scaled into the panel, in flight order.
+class BriefingMap extends Control:
+	var points: Array = []   # Vector3 world positions
+
+	func _draw() -> void:
+		if points.is_empty():
+			return
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.05, 0.02, 0.9), true)
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.2, 0.6, 0.3), false, 1.5)
+		var minx := INF
+		var maxx := -INF
+		var minz := INF
+		var maxz := -INF
+		for p in points:
+			minx = minf(minx, p.x)
+			maxx = maxf(maxx, p.x)
+			minz = minf(minz, p.z)
+			maxz = maxf(maxz, p.z)
+		var span := Vector2(maxf(maxx - minx, 1.0), maxf(maxz - minz, 1.0))
+		var pad := 24.0
+		var scale: float = minf((size.x - pad * 2.0) / span.x, (size.y - pad * 2.0) / span.y)
+		var origin: Vector2 = Vector2(pad, pad) + (size - Vector2(pad, pad) * 2.0 - span * scale) * 0.5
+		var screen: Array = []
+		for p in points:
+			screen.append(origin + Vector2(p.x - minx, p.z - minz) * scale)
+		for i in range(1, screen.size()):
+			draw_line(screen[i - 1], screen[i], Color(0.35, 1.0, 0.45, 0.8), 2.0)
+		var font := get_theme_default_font()
+		for i in screen.size():
+			var col: Color = Color(1.0, 0.72, 0.25) if i == 0 else (Color(1.0, 0.35, 0.3) if i == screen.size() - 1 else Color(0.35, 1.0, 0.45))
+			draw_circle(screen[i], 5.0, col)
+			draw_string(font, screen[i] + Vector2(8, -6), str(i + 1),
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
 
 
 ## Pure data builder (also used by the tests without the UI).
@@ -45,7 +85,8 @@ static func build(mission, campaign) -> Dictionary:
 		if prev != null:
 			leg_nm = Vector2(wp.pos.x - prev.x, wp.pos.z - prev.z).length() / 1852.0
 		out.nav.append({"label": String(wp.get("label", "WP %d" % (i + 1))),
-			"leg_nm": leg_nm, "radius_km": float(wp.get("radius", 0.0)) / 1000.0})
+			"leg_nm": leg_nm, "radius_km": float(wp.get("radius", 0.0)) / 1000.0,
+			"pos": wp.pos})
 		prev = wp.pos
 	var tally_enemy := {}
 	var tally_own := {}
@@ -117,6 +158,17 @@ func _ready() -> void:
 	grid.add_child(_section("OPPOSITION", data.get("enemies", [])))
 	grid.add_child(_section("FRIENDLY FORCES", _friendly_lines()))
 	grid.add_child(_section("MISSION MESSAGES", _message_lines()))
+
+	map_view = BriefingMap.new()
+	map_view.name = "BriefingMap"
+	map_view.custom_minimum_size = Vector2(0, 190)
+	map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var route: Array = []
+	for wp in data.get("nav", []):
+		if wp.has("pos"):
+			route.append(wp.pos)
+	map_view.points = route
+	col.add_child(map_view)
 
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_END

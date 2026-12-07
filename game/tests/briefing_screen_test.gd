@@ -33,12 +33,18 @@ func _initialize() -> void:
 	_check("friendly forces exclude the player", not data.friendlies.any(func(r): return String(r).contains("F-16DES")))
 	_check("wingman from campaign state", data.wingman == "PRIMETIME")
 	_check("mission messages from MSGS", data.messages.size() > 0)
+	_check("NAV points carry world positions for the map",
+		data.nav.all(func(wp): return wp.has("pos")))
 
-	# UI flow: the buttons resolve the awaited result.
+	# UI flow: the route map is built from the same data and the buttons
+	# resolve the awaited result.
 	for want in [true, false]:
 		var b = Briefing.new()
 		b.setup(campaign, "MISSIONS/MISN-1A.IFF")
 		root.add_child(b)
+		if want:
+			_check("briefing shows the NAV route map",
+				b.map_view != null and b.map_view.points.size() == data.nav.size())
 		var got := [null]
 		b.closed.connect(func(go): got[0] = go)
 		var target := "To weapon loadout" if want else "Back to base"
