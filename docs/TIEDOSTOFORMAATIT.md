@@ -128,6 +128,23 @@ Kärkipiste (6 tavua): `i16 korkeus (ft)`, `u8 varjostuskohina`, `u8 maastotyypp
 `u8 laatta kolmiolle u>v`, `u8 laatta kolmiolle u<v` (255 = ei laattaa). Neliö jaetaan
 diagonaalilla (0,0)–(1,1). Kärkien väli 1000 ft (≈ 305 m) → kartta ≈ 110 km.
 
+### Vahvistettu esimerkki: `MAURITAN.PAK`
+
+Todennettu `game/tools/dump_terrain.gd`:llä (alueita on 18):
+
+| Ominaisuus | Arvo |
+|---|---|
+| lohkoja/sivu, kärkiä/lohko | 18, 20 |
+| lohkon koko | 20 000 ft = 6 096 m → **kartta 109 728 m × 109 728 m** |
+| ruudukko | 360 × 360 = 129 600 kärkeä (täsmää: `heights.size() == grid²`) |
+| kärkiväli | 304,8 m (1 000 ft) |
+| korkeudet | 0 … 1 984 m |
+| maastotyypit | vesi 17 123, aavikko 69 971, karkea 18 785, ruoho 23 721 |
+| laatat | 18 tekstuuria (esim. `BEACH`, `LOBEACH`, `RTH2DES`, `INTCLIF`) |
+| objektit | 31, 16 eri mallia (mm. `DRUMB16`, `HANGB22`, `OFFA10`…) |
+
+Mittakaava on alustava: lohkon koko on luettu datasta, mutta sitä ei ole verrattu ajonaikaiseen DOS-kuvaan.
+
 ## Maastolaatat (LILTRE: TXM/TXMPACK.PAK)
 
 255 × (u16 64, u16 64, 4096 palettitavua). Indeksit 255, 229 ja 230 ovat läpinäkyviä
