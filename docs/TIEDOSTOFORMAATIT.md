@@ -60,6 +60,27 @@ FORM REAL
 Tekstuurin palettiindeksi 255 on läpinäkyvä: alkuperäinen piirtäjä näyttää siinä kohtaa
 kolmion oman värin (ei reikää).
 
+### Vahvistettu esimerkki: `OBJECTS/F-16DES.IFF`
+
+Lähde: `CD:BIGTRE.TRE!OBJECTS/F-16DES.IFF` (15 110 B, SHA-256
+`9c30f747…36af9a83`; sama tiedosto myös `TOBIGTRE.TRE`ssä identtisenä).
+Todennettu `tools/dump_realspace.gd`:llä:
+
+| Lohko | Sisältö |
+|---|---|
+| `FORM:REAL` | 15 098 B |
+| `FORM:OBJT` | `JETP` (sis. `DYNM`, `WEAP`, `DAMG`, `EXPL`, `DEBR`, `DEST`, `SMOK`), `EXTE` |
+| `FORM:APPR/FORM:POLY` | `INFO`, `VERT` (1 968 B), `FORM:DETA` `LVL0–LVL3`, `FORM:TRIS` (`VTRI`, `FORM:TXMS`, `UVXY`) |
+
+- 164 verteksiä, 263 kolmiota, **4 LOD-tasoa** (etäisyydet 0/500/1000/1500,
+  kolmioita 135/99/25/4).
+- 15 tekstuuria alkuperäisillä nimillä (esim. `JETEXHST`, `TF16CPUP`,
+  `TF16CPSD`, `F16DS…` runko-osat), 73 UV-kartoitettua kolmiota.
+- Godot-AABB: 9,09 × 4,10 × 14,99 m. F-16:n todelliset mitat (jänneväli ~9,96 m,
+  pituus ~15,0 m, korkeus ~4,9 m) tukevat akselitulkintaa (x = jänneväli,
+  z = pituus) ja mittakaavaa **fyysisesti johdonmukaisena** – ei kuitenkaan
+  ajonaikaisesti vahvistettuna.
+
 ## Ohjaamot (OBJECTS/<kone>-CKPT.IFF) - EI tavallinen RealSpace-malli
 
 `F16-CKPT.IFF` (182 kt) ja `F22-CKPT.IFF` ovat `FORM:CKPT`-säiliöitä, joiden
