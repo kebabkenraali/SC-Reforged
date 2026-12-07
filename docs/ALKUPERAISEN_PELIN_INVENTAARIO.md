@@ -173,6 +173,20 @@ tunnisteita, ei pelin dialogia):
 - Suoria viittauksia näihin merkkijonoihin ei Ghidra löytänyt (segmentoitu
   16-bittinen koodi viittaa epäsuorasti); kutsujien jäljitys on jatkotyötä.
 
+### Käynnistysketju (SC-RE-002)
+
+- `HELP.TXT` (virallinen ohje): käynnistys on **"CD SC" → "SCCD"**.
+- `SCCD.DAT` (9 232 B) on **MZ-DOS-ohjelma** eikä konfiguraatio; sen merkkijonoissa
+  ovat `opttest.exe`, `strike.exe`, `mkterr.exe`, `menu.exe`, komentomalli
+  `Fugitive    sc.cfg` sekä JEMM-muistinhallinnan viestit.
+- `SC1.CFG` valitsee peruspelin TRE:t (`liltre/bigtre/voclist`) ja `SC2.CFG`
+  Tacticalin (`liltre/tobigtre/tovoclst`) – ne valitsevat **datalähteen**, eivät
+  käynnistettävää ohjelmaa.
+- DOSBox-X-ajo hiekkalaatikossa (kohdeohjelmat poistettu): käynnistin tulostaa
+  `Error loading executable: menu.exe` → **ensimmäinen käynnistettävä ohjelma on
+  `MENU.EXE`**, sama tulos SC1- ja SC2-konfiguraatioilla.
+- Remake ei tarvitse tätä ketjua: `main.tscn` ja oma päävalikko korvaavat sen.
+
 ## Tiedostomuodot ja remaken lukijat
 
 | Formaatti | Missä | Remaken lukija |
