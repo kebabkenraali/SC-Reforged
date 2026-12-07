@@ -72,6 +72,9 @@ func _initialize() -> void:
 			f.rig.mode = exterior_mode
 			await process_frame
 			await physics_frame
+			# HUD visibility is updated in its own _process: run it once so the
+			# check below does not depend on node processing order.
+			f.hud._process(0.0)
 			_check("external camera hides 3D cockpit shell", not ins.get_node("main_panel").visible)
 			_check("external camera hides 3D cockpit instruments", not ins.get_node("MFD_L").visible)
 			_check("external camera hides aircraft HUD glass", not ins.hud_quad.visible)

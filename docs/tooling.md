@@ -30,8 +30,8 @@ ja areenan ulkoiset työkalut). Jokaisella rivillä on tila:
 
 | Työkalu | Ilmoitettu versio | Tila tässä työpuussa |
 |---|---|---|
-| Ghidra | 12.2 | **EI YHDISTETTY** (ei `ghidraRun`-komentoa; aiemmin kirjattu, ks. `docs/JATKOSUUNNITELMA_10H.md`) |
-| Java | 25.0.5.1+2 | **EI YHDISTETTY** – paikallinen `java` on 21.0.13.1 LTS |
+| Ghidra | 12.2 | **KÄYTÖSSÄ** (asennettu 7.12.2026: `C:\AI_Projektit\ghidra_12.2_PUBLIC`; projekti `alkuperainen_purku/ghidra_project`) |
+| Java | ilmoitettu 25.0.5.1+2 | **EI YHDISTETTY** – paikallinen `java` on 21.0.13.1 LTS (Ghidra 12.2 toimii sillä) |
 | FFmpeg | 9.1 | **EI YHDISTETTY** – ei PATHissa; projektissa on käytetty `imageio-ffmpeg`iä tai Hybrid-asennusta |
 | faster-whisper | 1.2.1 | **EI YHDISTETTY** – ei asennettu tähän Pythoniin |
 

@@ -156,9 +156,26 @@ tilanne ja muut backlogit säilyvät `SUUNNITELMA.md`- ja
   ajossa (16-bittinen offset ei riitä yhdelle yhteiselle kannalle).
   Varmuustaso: merkkijonot korkea, kutsujat ei. Tarvitaan DOSBox-ajo tai
   dynaaminen seuranta – ei tehty tässä. Alkuperäisiin binaareihin ei koskettu.
+  → 2026-12-07 osa 3 (Ghidra 12.2 asennettu paikallisesti:
+  `C:\AI_Projektit\ghidra_12.2_PUBLIC`, projekti
+  `alkuperainen_purku/ghidra_project`): myös `STRIKE.EXE` analysoitu
+  (2 562 funktiota, 213 merkkijonoa). Uusi löydös: `OPTTEST.EXE` sisältää
+  "Mission Briefing: Air Superiority / Ground Attack", **"Accept Mission"**
+  ja **"Reject Mission"** → hyväksy/hylkää on alkuperäisen oma käsite (T1.1–T1.2
+  saa tukea). `STRIKE.EXE`:n merkkijonot listaavat osakohtaiset vauriokomponentit
+  (COCKPIT, ENGINE, RADAR, RADIO, HYDRLIC, BRAKES, LANDGEARFLAPS…) ja
+  tehtävätoiminnot, jotka vastaavat VM:n A1/A2/A5/A6/A7/A8/AA-opkoodeja, sekä
+  briefing-kentät Mission/Leader/Wingman/Objective/Notes. Suorat xrefit
+  puuttuvat edelleen (kuten osissa 1–2).
 - [ ] RES: jos käyttäjä vahvistaa muun tarkoitetun RES-formaatin tai antaa
   näytteen, tunnista allekirjoitus, rakenne ja suhde jo dokumentoituihin
   `SC.dat`/TRE/PAK-säiliöihin.
+  → 2026-12-07 tarkistus sallituista lähteistä (`C:\AI_Projektit\3do_assetit`,
+  SWC-projekti, 3DO-levykuva): 0 RES-nimistä tiedostoa 3DO-purussa;
+  `LaunchMe`-binäärissä ei `RES`/`resource`-jonoja; SWC-projektissa vain
+  Godotin omat `openxr_action_map.res`-tiedostot (eivät pelidataa).
+  RES ei siis viittaa 3DO-levyn tiedostoon – jää auki, kunnes käyttäjä antaa
+  näytteen tai tarkentaa (resurssimoduuli vs. tiedostopääte).
 - [x] Päivitä tämä lista ja `docs/JATKOSUUNNITELMA_10H.md` tulosten mukaan.
 - [ ] Jatka vasta käyttäjän palattua; älä aja lentotehtäviä.
 

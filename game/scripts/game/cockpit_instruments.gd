@@ -390,6 +390,51 @@ class AnnunciatorPanel extends Control:
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.BLACK if lit else col)
 
 
+## Round standby attitude indicator drawn into its own framebuffer. A real ADI
+## is a circular instrument; the old quad version was two rectangles.
+class AdiScope extends Control:
+	const SKY := Color(0.12, 0.38, 0.66)
+	const GROUND := Color(0.42, 0.26, 0.13)
+	const BEZEL := Color(0.05, 0.06, 0.05)
+	var pitch_deg := 0.0
+	var roll_deg := 0.0
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var r: float = minf(size.x, size.y) * 0.46
+		draw_circle(c, r + 4.0, BEZEL)
+		# Horizon ball: the disc is filled row by row inside the circle, rotated
+		# opposite to the bank (same sign as f16_3d_cockpit.gd AdiScreen).
+		draw_set_transform(c, deg_to_rad(-roll_deg), Vector2.ONE)
+		var off: float = clampf(pitch_deg * 3.0, -r, r)
+		var ri := int(r)
+		for y in range(-ri, ri + 1):
+			var hw: float = sqrt(maxf(0.0, r * r - float(y * y)))
+			if hw <= 0.0:
+				continue
+			draw_line(Vector2(-hw, y), Vector2(hw, y), SKY if float(y) < off else GROUND, 1.0)
+		if absf(off) <= r:
+			var hw2: float = sqrt(maxf(0.0, r * r - off * off))
+			draw_line(Vector2(-hw2, off), Vector2(hw2, off), Color.WHITE, 2.0)
+		# Pitch ladder: a 10-degree mark sits on the horizon when that pitch is held.
+		for deg in range(-60, 61, 10):
+			if deg == 0:
+				continue
+			var ly: float = off - deg * 3.0
+			if absf(ly) >= r:
+				continue
+			var hw3: float = sqrt(maxf(0.0, r * r - ly * ly))
+			var w: float = minf(hw3 * 0.45, 22.0)
+			draw_line(Vector2(-w, ly), Vector2(-w * 0.35, ly), Color.WHITE, 1.2)
+			draw_line(Vector2(w * 0.35, ly), Vector2(w, ly), Color.WHITE, 1.2)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		draw_arc(c, r + 2.0, 0.0, TAU, 96, Color(0.45, 0.52, 0.46), 3.0)
+		# Fixed aircraft symbol.
+		draw_line(c + Vector2(-r * 0.55, 0), c + Vector2(-r * 0.2, 0), AMBER, 4.0)
+		draw_line(c + Vector2(r * 0.2, 0), c + Vector2(r * 0.55, 0), AMBER, 4.0)
+		draw_circle(c, 3.5, AMBER)
+
+
 var photo_style := false
 var scene
 var body: Node3D = null
@@ -403,8 +448,8 @@ var stores_viewport: SubViewport
 var altitude_gauge: AnalogDial
 var speed_gauge: AnalogDial
 var stores_display: StoresDisplay
-var adi_rot: Node3D
-var pitch_lines: Array[MeshInstance3D] = []
+var adi_scope: AdiScope
+var adi_viewport: SubViewport
 var radar_viewport: SubViewport
 var radar_scope: RadarScope
 ## Screenshot-derived SC modules, each in its own framebuffer/quad.
@@ -475,24 +520,23 @@ func setup(host_scene, seat: Vector3, use_photo := false, instrument_profile: Ar
 	if instrument_profile.is_empty() or "mfd_l" in instrument_profile or "stores" in instrument_profile:
 		_setup_stores_display()
 
-	# Standby attitude indicator: its own centre-panel position (never the
-	# radar scope) and the horizon rotates OPPOSITE to the bank, as in the
-	# 3D cockpit's AdiScreen (draw_set_transform(-roll_deg)). Not created in
-	# photo mode: the photo panel has no ADI cut-out.
+	# Standby attitude indicator: a ROUND instrument (AdiScope in its own
+	# framebuffer) at its own centre-panel position, never the radar scope.
+	# Not created in photo mode: the photo panel has no ADI cut-out.
 	if not photo_style and (instrument_profile.is_empty() or "adi" in instrument_profile):
-		adi_rot = Node3D.new()
-		adi_rot.name = "adi_rotation"
-		adi_rot.position = _screen_point(ADI_SCREEN_UV.x, ADI_SCREEN_UV.y)
-		add_child(adi_rot)
-		_quad_child(adi_rot, "sky", Vector2(0, 0.55), Vector2(1.8, 1.1), Color(0.12, 0.38, 0.66))
-		_quad_child(adi_rot, "ground", Vector2(0, -0.55), Vector2(1.8, 1.1), Color(0.42, 0.26, 0.13))
-		_quad_child(adi_rot, "horizon", Vector2.ZERO, Vector2(1.8, 0.05), Color.WHITE)
-		for i in 7:
-			var line := _quad_child(adi_rot, "pitch%d" % i, Vector2(0, 0), Vector2(0.9, 0.04), Color.WHITE)
-			pitch_lines.append(line)
-		# Fixed aircraft symbol in front of the rotating ball.
-		_quad("adi_wing_l", adi_rot.position + Vector3(-0.6, 0, 0.25), Vector2(0.5, 0.08), AMBER)
-		_quad("adi_wing_r", adi_rot.position + Vector3(0.6, 0, 0.25), Vector2(0.5, 0.08), AMBER)
+		adi_viewport = SubViewport.new()
+		adi_viewport.name = "AdiViewport"
+		adi_viewport.size = Vector2i(384, 384)
+		adi_viewport.transparent_bg = true
+		adi_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(adi_viewport)
+		adi_scope = AdiScope.new()
+		adi_scope.name = "AdiScope"
+		adi_scope.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		adi_viewport.add_child(adi_scope)
+		var adi_face := _quad("face_adi", _screen_point(ADI_SCREEN_UV.x, ADI_SCREEN_UV.y),
+			Vector2(2.0, 2.0), Color(0, 0, 0, 0))
+		_apply_display_texture(adi_face, adi_viewport)
 
 	# Labels only for instruments this aircraft actually has (the F-22 has no
 	# ALT/KTS/COMM instruments; floating "0" labels would be wrong).
@@ -856,16 +900,10 @@ func _process(_dt: float) -> void:
 	var forward := -b.z
 	var pitch := rad_to_deg(asin(clampf(forward.y, -1.0, 1.0)))
 	var roll := rad_to_deg(atan2(b.x.y, b.y.y))
-	if adi_rot != null:
-		# Opposite of the bank: in a right bank the horizon appears to rotate
-		# left (same sign as f16_3d_cockpit.gd AdiScreen: -roll_deg).
-		adi_rot.rotation.z = deg_to_rad(-roll)
-	if pitch_lines != null:
-		for i in pitch_lines.size():
-			var deg := (i - 3) * 20
-			var y := clampf((deg - pitch) * 0.045, -1.7, 1.7)
-			pitch_lines[i].position.y = y
-			pitch_lines[i].visible = absf(deg - pitch) < 55.0
+	if adi_scope != null:
+		adi_scope.pitch_deg = pitch
+		adi_scope.roll_deg = roll
+		adi_scope.queue_redraw()
 
 	if alti_label != null:
 		alti_label.text = "%d" % int(p.global_position.y * 3.28084)

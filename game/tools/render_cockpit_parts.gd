@@ -14,7 +14,7 @@ const OUT := "res://../shots/instruments"
 # lrs = libRealSpace-style position from CockpitInstruments.LAYOUT_BASE,
 # w = orthographic view width in cockpit world units, px = output resolution.
 const PARTS := {
-	"raws":  { "lrs": Vector3(6.15, -1.915, -1.625), "w": 3.3, "px": Vector2i(512, 576) },
+	"raws":  { "lrs": Vector3(6.15, -1.915, -1.625), "w": 2.8, "px": Vector2i(512, 512) },
 	"alti":  { "lrs": Vector3(5.90, -4.160, 0.460), "w": 4.8, "px": Vector2i(512, 640) },
 	"speed": { "lrs": Vector3(5.90, -4.160, -0.460), "w": 4.8, "px": Vector2i(512, 640) },
 	"mfd_l": { "lrs": Vector3(6.15, -2.650, 2.075), "w": 8.5, "px": Vector2i(640, 800) },
@@ -72,26 +72,14 @@ func _initialize() -> void:
 				else:
 					child.visible = false
 
-		if key == "raws":
-			# All horizon parts share the same depth; spread them so the
-			# ladder and horizon line are not hidden by the sky/ground quads.
-			var adi := inst.get_node("adi_rotation")
-			var n := 0
-			for c in adi.get_children():
-				if c.name == "horizon":
-					c.position.z = 0.16
-				elif c.name.begins_with("pitch"):
-					c.position.z = 0.20
-					c.position.y = (n - 3) * 0.36
-					n += 1
-
 		var cam := Camera3D.new()
 		cam.projection = 1  # PROJECTION_ORTHOGRAPHICAL
 		cam.size = cfg.w
 		cam.near = 0.01
 		cam.far = 200.0
 		vp.add_child(cam)
-		var center: Vector3 = inst._pos(cfg.lrs)
+		var center: Vector3 = inst._screen_point(inst.ADI_SCREEN_UV.x, inst.ADI_SCREEN_UV.y) \
+			if key == "raws" else inst._pos(cfg.lrs)
 		cam.global_position = center + Vector3(0, 0, 10)
 		cam.look_at(center, Vector3.UP)
 
@@ -116,7 +104,7 @@ func _group(n: String) -> String:
 		return n.substr(6)
 	if n.begins_with("face_"):
 		return n.substr(5)
-	if n.begins_with("adi_rot") or n.begins_with("adi_wing"):
+	if n == "face_adi":
 		return "raws"
 	if n.begins_with("alti_"):
 		return "alti"

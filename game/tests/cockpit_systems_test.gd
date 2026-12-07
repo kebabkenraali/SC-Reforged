@@ -58,9 +58,14 @@ func _initialize() -> void:
 	_check("bezel is behind the instrument face", bezel_raws.position.z < face_raws.position.z)
 	_check("bezel draws before the face",
 		bezel_raws.material_override.render_priority < face_raws.material_override.render_priority)
-	# The standby ADI must not share the radar scope position.
+	# The standby ADI must not share the radar scope position, and it is a
+	# round instrument rendered into its own framebuffer.
+	var adi_face: MeshInstance3D = inst.get_node_or_null("face_adi")
 	_check("ADI has its own standby position",
-		inst.adi_rot != null and inst.adi_rot.position.distance_to(face_raws.position) > 0.5)
+		adi_face != null and adi_face.position.distance_to(face_raws.position) > 0.5)
+	_check("ADI is the round AdiScope framebuffer",
+		inst.adi_scope != null and inst.adi_scope.get_parent() == inst.adi_viewport
+		and adi_face.material_override.albedo_texture == inst.adi_viewport.get_texture())
 
 	# Radar scope: the original game draws RAWS at INFO x=84 y=112 (36x32 px on
 	# a 320x200 screen) - the round scope at the pilot's LEFT. The live radar
@@ -99,12 +104,12 @@ func _initialize() -> void:
 		f.selected_weapon != first_weapon and f.player.missiles.get(f.selected_weapon, 0) > 0)
 	_check("weapon mode follows the selected store",
 		f.weapon_mode == Weapons.mode_of(f.selected_weapon))
-	# ADI bank direction: horizon rotates opposite to the aircraft bank.
+	# ADI receives pitch and bank; its _draw rotates the horizon opposite to
+	# the bank (draw_set_transform(-roll_deg)).
 	f.player.rotate_object_local(Vector3(0, 0, 1), deg_to_rad(30))
 	inst._process(1.0 / 60.0)
 	var banked_roll := rad_to_deg(atan2(f.player.global_transform.basis.x.y, f.player.global_transform.basis.y.y))
-	_check("ADI horizon rotates opposite to the bank",
-		absf(rad_to_deg(inst.adi_rot.rotation.z) + banked_roll) < 0.5)
+	_check("ADI receives the bank angle", absf(inst.adi_scope.roll_deg - banked_roll) < 0.5)
 
 	# F-22 uses its own original layout (f22Layout): RWR nearly centred and
 	# no ALT/KTS/COMM instruments (they are not in F22-CKPT).

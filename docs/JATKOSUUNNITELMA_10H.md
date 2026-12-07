@@ -351,7 +351,11 @@ Tila: 10 tunnin todo-jakso päättyi (automaatio 10/10 ajoa).
 ### Avoimet
 - Ghidra-kutsujat (DOSBox-ajo / dynaaminen seuranta).
 - `op_0e`-korjauksen vahvistus ikkunallisella sweep-ajolla.
-- RES-formaatin tunnistus (käyttäjän näyte).
+- RES-formaatin tunnistus (käyttäjän näyte). 2026-12-07: sallituista
+  lähteistä ei löytynyt RES-tiedostoa (0 kpl 3DO-purussa, ei
+  RES/resource-jonoja `LaunchMe`:ssä, SWC-projektissa vain Godotin
+  `openxr_action_map.res`) – todennäköisesti resurssijärjestelmän lyhenne,
+  ei tiedostopääte.
 
 ### Käyttäjältä tarvittavat havainnot
 1. RES-näyte tai tarkenne.

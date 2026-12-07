@@ -141,6 +141,38 @@ CD sisältää alkuperäiset PDF-manuaalit englanniksi, saksaksi ja ranskaksi:
 `docs/PLAYTESTERS_GUIDE.txt` ovat paikallisia tekstivedoksia samoista
 dokumenteista (gitignored).
 
+## Ohjelmat ja niiden rakenne (Ghidra 12.2, 7.12.2026)
+
+Analyysi ajettiin paikallisesti (Ghidra 12.2 + JDK 21, projekti
+`alkuperainen_purku/ghidra_project`; tulosteet `*_overview.txt`, gitignored).
+Alkuperäisiin binaareihin ei tehty muutoksia.
+
+| Ohjelma | Funktioita | Määriteltyjä merkkijonoja |
+|---|---:|---:|
+| `STRIKE.EXE` (lentovaihe) | 2 562 | 213 |
+| `OPTTEST.EXE` (kampanja/keskustelut) | 2 067 | 415 |
+| `TOPTTST1.EXE` (Tactical Ops) | 2 054 | 421 |
+
+Merkkijonojen rakenteesta tehdyt havainnot (nimet ovat lyhyitä teknisiä
+tunnisteita, ei pelin dialogia):
+
+- **Vauriomalli on osakohtainen**: komponentit kuten COCKPIT, ENGINE, RADAR,
+  RADIO, HYDRLIC, BRAKES, LANDGEARFLAPS sekä siivet ja peräsin. Remakessa on
+  toistaiseksi vain yksi kokonaisvahinko (`health`) – MFD:n vauriosivu näyttää
+  siksi vain kokonaistilan.
+- **Tehtävätoiminnot vastaavat remakea**: "Take off", "Landing", "Fly to
+  Precise Way", "Fly to Way Point", "Fly to Way Area", "Destroy Target",
+  "Defend Ally", "Defend Point", "Follow Leader" = A1/A2/A5/A6/A7/A8/AA, jotka
+  `mission_vm.gd` toteuttaa.
+- **Briefingillä on nimetty rakenne**: kentät Mission, Leader, Wingman,
+  Objective ja Notes. Tämä tukee `briefing_screen.gd`:n suunnittelua.
+- **Äänivaroitukset**: BETTY (varoitusääni), AUTOPILT, EJECT.
+- **Sopimuslogiikka on ohjelmassa**: OPTTEST.EXE sisältää "Mission Briefing:
+  Air Superiority / Ground Attack", **"Accept Mission"** ja
+  **"Reject Mission"** – hyväksy/hylkää on siis alkuperäisen oma käsite.
+- Suoria viittauksia näihin merkkijonoihin ei Ghidra löytänyt (segmentoitu
+  16-bittinen koodi viittaa epäsuorasti); kutsujien jäljitys on jatkotyötä.
+
 ## Tiedostomuodot ja remaken lukijat
 
 | Formaatti | Missä | Remaken lukija |
