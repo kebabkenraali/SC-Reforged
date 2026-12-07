@@ -355,6 +355,43 @@ func _initialize() -> void:
 	var outside_runway: Vector3 = offset_runway.mesh_instance.global_transform * Vector3(0.0, 0.0, 5000.0)
 	_check("landing more than 4 km outside the runway is not home", not flight._is_home_runway_position(outside_runway))
 
+	# A go-around must not deadlock when the plane re-enters far off the
+	# centreline: after the grace period it is released on the approach side
+	# even with a large lateral error (phase 1 re-joins from anywhere), while
+	# a fresh go-around stays latched.
+	flight.player.land_at = null
+	flight.player.respawn(offset_runway.global_position + Vector3.UP * 600.0, 0.0, 175.0)
+	var cur_info: Dictionary = flight.landing_info()
+	var cur_thr: Vector3 = cur_info.threshold
+	var cur_center: Vector3 = (cur_info.corners[0] + cur_info.corners[2]) * 0.5
+	var cur_dir: Vector3 = (cur_center - cur_thr).normalized()
+	var cur_side: Vector3 = cur_dir.cross(Vector3.UP).normalized()
+	flight.autopilot_land = true
+	flight._ap_goaround = true
+	flight._ap_goaround_started = flight._sim_time - 100.0
+	flight.player.respawn(cur_thr - cur_dir * 9000.0 - cur_side * 2800.0 + Vector3.UP * 600.0,
+		atan2(cur_dir.x, cur_dir.z) + PI, 175.0)
+	flight.player.velocity = -cur_dir * 175.0
+	flight._autopilot_land()
+	_check("stale go-around with a large lateral error is released", not flight._ap_goaround)
+	flight._ap_goaround = true
+	flight._ap_goaround_started = flight._sim_time
+	flight._autopilot_land()
+	_check("fresh go-around stays latched inside its grace period", flight._ap_goaround)
+
+	# A go-around that cannot converge is abandoned for a clean final after
+	# two minutes, without touching the mission route index.
+	flight._ap_goaround = true
+	flight._ap_goaround_started = flight._sim_time - 130.0
+	flight.player.respawn(cur_thr - cur_dir * 200.0 - cur_side * 2800.0 + Vector3.UP * 600.0, 0.0, 175.0)
+	flight.nav_index = 3
+	flight._autopilot_land()
+	var approach_gap: float = Vector2(flight.player.global_position.x - cur_thr.x,
+		flight.player.global_position.z - cur_thr.z).length()
+	_check("unconverging go-around resets onto the final",
+		not flight._ap_goaround and approach_gap > 6000.0, "gap %.0f" % approach_gap)
+	_check("approach reset keeps the route index", flight.nav_index == 3, str(flight.nav_index))
+
 	flight.free()
 	fixture_root.free()
 	print("landing_guidance_test failures=%d" % failures)

@@ -30,6 +30,7 @@ def shape(name, idx):
 bufs = {}
 tables = {}
 surf = {}
+wins = {}
 pal = bytearray(768)
 
 
@@ -42,7 +43,17 @@ def at(s, x, y):
     return buf(seg), (base + y * stride + x) & 0xffff
 
 
+def inside(s, x, y):
+    """The original clips drawing to the surface window (recorded as op[6]).
+    Verified against the DOS emulator: without this clip mid1 differs 24 %
+    in the bottom band rows 152-199."""
+    r = wins.get(s)
+    return r is None or (r[0] <= x <= r[2] and r[1] <= y <= r[3])
+
+
 def put(s, x, y, c):
+    if not inside(s, x, y):
+        return
     b, i = at(s, x, y)
     b[i] = c
 
@@ -64,6 +75,7 @@ for op in d['ops']:
     kind = op[1]
     if kind == 'surface':
         surf[op[2]] = (op[3], op[4], op[5])
+        wins[op[2]] = op[6] if len(op) > 6 else [0, 0, 319, 199]
     elif kind == 'table':
         tables[op[2]] = op[3]
     elif kind == 'pal':
@@ -88,7 +100,7 @@ for op in d['ops']:
             for yy in range(max(1, int(sy + 0.999))):
                 for xx in range(max(1, int(sx + 0.999))):
                     X, Y = X0 + xx, Y0 + yy
-                    if 0 <= X < 320 and 0 <= Y < 200:
+                    if 0 <= X < 320 and 0 <= Y < 200 and inside(op[2], X, Y):
                         if shade:
                             b, i = at(op[2], X, Y)
                             b[i] = tables[tid][(c - first) * 256 + b[i]]

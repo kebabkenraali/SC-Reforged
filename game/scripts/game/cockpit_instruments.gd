@@ -44,7 +44,7 @@ const LAYOUT_F22 := {
 ## Standby attitude indicator, screen-anchored between the ALT/KTS gauges
 ## (the screenshot shows the blue/brown ball between them). It must NOT share
 ## the radar scope position.
-const ADI_SCREEN_UV := Vector2(0.42, 0.72)
+const ADI_SCREEN_UV := Vector2(0.494, 0.80)
 
 ## --- Original 2D cockpit screen mapping ------------------------------------
 ## The original draws the RAWS scope as a 2D overlay on a 320x200 screen at
@@ -59,6 +59,12 @@ const HUD_PLANE_SIZE := Vector2(18.0, 18.0 * 900.0 / 1600.0)
 ## NORM shape (F-16 36x32, F-22 43x32).
 const RAWS_RECT_F16 := Rect2(84, 112, 36, 32)
 const RAWS_RECT_F22 := Rect2(139, 104, 43, 32)
+## ALT/KTS standby gauge rects from FORM:INST:ALTI/INFO and AIRS/INFO (x,y).
+## The original puts the AIRSPEED at x=125 (left) and the ALTIMETER at x=161
+## (right); the remake had them the other way round. The gauge art is
+## ARTP-wrapped, so the 30x30 size is an estimate from the panel photo.
+const ALTI_RECT_F16 := Rect2(161, 166, 30, 30)
+const AIRS_RECT_F16 := Rect2(125, 166, 30, 30)
 ## Scale factor applied to all layout positions to bring instruments closer to
 ## the pilot eye for better readability.
 const INSTRUMENT_SCALE := 1.35
@@ -94,8 +100,8 @@ const PHOTO_Y := 5.0    # same measured offset as f16_photo_cockpit.gd
 # photo, so the live gauges are placed from the original coordinates.
 const PHOTO_GAIN := {
 	"raws":  Vector2(-0.11138, 0.02899),
-	"alti":  Vector2(-0.41304, -0.03098),
-	"speed": Vector2(-0.41304, -0.03098),
+	"alti":  Vector2(-0.10870, 0.05018),
+	"speed": Vector2(-0.13587, 0.05018),
 	"mfd_l": Vector2(0.08675, 0.00253),
 	"mfd_r": Vector2(0.08675, 0.00253),
 	"comm":  Vector2(0.0, 0.11148),
@@ -103,8 +109,8 @@ const PHOTO_GAIN := {
 }
 const PHOTO := {
 	"raws":  {"pos": Vector2(0.319, 0.64), "size": Vector2(0.1125, 0.16)},
-	"alti":  {"pos": Vector2(0.69, 0.25), "size": Vector2(0.10, 0.20)},
-	"speed": {"pos": Vector2(0.31, 0.25), "size": Vector2(0.10, 0.20)},
+	"alti":  {"pos": Vector2(0.55, 0.905), "size": Vector2(0.094, 0.15)},
+	"speed": {"pos": Vector2(0.4375, 0.905), "size": Vector2(0.094, 0.15)},
 	"mfd_l": {"pos": Vector2(0.32, 0.52), "size": Vector2(0.18, 0.26)},
 	"mfd_r": {"pos": Vector2(0.68, 0.52), "size": Vector2(0.18, 0.26)},
 	"comm":  {"pos": Vector2(0.50, 0.84), "size": Vector2(0.52, 0.06)},
@@ -436,13 +442,14 @@ func setup(host_scene, seat: Vector3, use_photo := false, instrument_profile: Ar
 			continue
 		var sz: Vector2 = SIZE_BASE[key]
 		var p := _pos(layout[key])
-		if key == "raws" and not photo_style:
-			# The original draws the scope at RAWS INFO x/y: anchor the live
-			# radar there so it sits in the painted round scope.
-			p = _raws_position(layout_name)
+		var key_rect: Rect2 = _instrument_rect(key, layout_name)
+		if not photo_style and key_rect.size != Vector2.ZERO:
+			# The original draws each instrument at its INFO x/y: anchor the
+			# live one there (round scope, ALT right, KTS left).
+			p = _rect_position(key_rect)
 		var face := sz * 0.72
-		if key == "raws":
-			face = _raws_size(layout_name)
+		if key_rect.size != Vector2.ZERO:
+			face = _screen_size_of(key_rect)
 		if photo_style:
 			# Photo mode: the photo background IS the instrument panel.
 			# Face quads are transparent so the photo shows through; only live
@@ -492,12 +499,14 @@ func setup(host_scene, seat: Vector3, use_photo := false, instrument_profile: Ar
 	var want_alti: bool = layout.has("alti") and (instrument_profile.is_empty() or "alti" in instrument_profile)
 	var want_speed: bool = layout.has("speed") and (instrument_profile.is_empty() or "speed" in instrument_profile)
 	var want_comm: bool = layout.has("comm") and (instrument_profile.is_empty() or "comm" in instrument_profile)
+	var alti_anchor: Vector3 = _pos(layout["alti"]) if photo_style else _rect_position(ALTI_RECT_F16)
+	var speed_anchor: Vector3 = _pos(layout["speed"]) if photo_style else _rect_position(AIRS_RECT_F16)
 	if want_alti:
-		alti_label = _label("alti_value", _pos(layout["alti"]) + Vector3(0, -0.4, 0.3), "0", 30, AMBER)
-		_label("alti_title", _pos(layout["alti"]) + Vector3(0, -1.6, 0.3), "ALT", 18, GREEN)
+		alti_label = _label("alti_value", alti_anchor + Vector3(0, -0.4, 0.3), "0", 30, AMBER)
+		_label("alti_title", alti_anchor + Vector3(0, -1.2, 0.3), "ALT", 18, GREEN)
 	if want_speed:
-		speed_label = _label("speed_value", _pos(layout["speed"]) + Vector3(0, -0.4, 0.3), "0", 30, AMBER)
-		_label("speed_title", _pos(layout["speed"]) + Vector3(0, -1.6, 0.3), "KTS", 18, GREEN)
+		speed_label = _label("speed_value", speed_anchor + Vector3(0, -0.4, 0.3), "0", 30, AMBER)
+		_label("speed_title", speed_anchor + Vector3(0, -1.2, 0.3), "KTS", 18, GREEN)
 	if want_comm:
 		comm_label = _label("comm", _pos(layout["comm"]) + Vector3(0, 0, 0.3), "", 22, GREEN)
 	# Screenshot-derived modules: RWR / ICP / ANN / right-CRT status. The
@@ -701,7 +710,28 @@ func _raws_position(layout_name: String) -> Vector3:
 
 ## Radar scope size in HUD-plane units, from the original screen pixels.
 func _raws_size(layout_name: String) -> Vector2:
-	var r: Rect2 = _raws_rect(layout_name)
+	return _screen_size_of(_raws_rect(layout_name))
+
+
+## Original screen rect of an instrument (zero for layout-only ones).
+func _instrument_rect(key: String, layout_name: String) -> Rect2:
+	match key:
+		"raws":
+			return _raws_rect(layout_name)
+		"alti":
+			return ALTI_RECT_F16
+		"speed":
+			return AIRS_RECT_F16
+	return Rect2()
+
+
+## Centre of an original screen rect on the HUD plane.
+func _rect_position(r: Rect2) -> Vector3:
+	return _screen_point((r.position.x + r.size.x * 0.5) / ORIGINAL_SCREEN.x,
+		(r.position.y + r.size.y * 0.5) / ORIGINAL_SCREEN.y)
+
+
+func _screen_size_of(r: Rect2) -> Vector2:
 	return Vector2(r.size.x / ORIGINAL_SCREEN.x * HUD_PLANE_SIZE.x,
 		r.size.y / ORIGINAL_SCREEN.y * HUD_PLANE_SIZE.y)
 

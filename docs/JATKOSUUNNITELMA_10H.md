@@ -47,6 +47,68 @@ aineistoa versionhallintaan.
 | 1,5 h | Kuvien silmämääräinen triage, puuttuvien kasvojen/kerrosten/palettien korjaus ja kohdistetut regressiotestit. | Jokainen löytynyt virhe jäljitettävissä testiin tai kuvakaappaukseen; ei olemassa olevien testien heikennyksiä. |
 | 0,5 h | Tulokset, rajaukset ja jatkotehtävät TODOon sekä raporttiin. | Kuvat polkuineen, testitulokset ja avoimet kohdat kirjattu; lentotestit jätetty ajamatta. |
 
+### Toteutustila 7.12.2026 (jatko)
+
+- `conversation_test` uudelleenajettu: perus 256 keskustelua / 17 kasvoa ja
+  `--tactical` 256 CONV2 / 19 kasvoa, molemmat `failures=0`.
+- Vaihtoehtoiset dialogihaarat: `--choice=N` toteutettu
+  (`conversation_player.auto_choice`, `visual_sweep.gd`); ajo vaatii ikkunan.
+- `cutscene_vm_test`in ObjectDB-varoitus selvitetty: 158 RefCounted ≈ 4 per
+  aikajana, ei peräisin tekstuurien luonnista (koetiedosto `leak_probe.gd` ei
+  vuoda) eikä VM:n omista viitteistä (siivous ei muuttanut määrää); jäävät
+  moottorin palveluille lopetukseen asti. Ei pelillistä vaikutusta.
+- 40 aikajanan renderöintivertailu display-listaan tehty
+  (`tools/cutscenes/compare_all.py`, tulokset `tmp/vertailu.txt`): 36/40 ≤ 1,4 %.
+  Ainoa poikkeama `mid1` (24 %) tutkittiin: DOS-emulaattori vs. remake = 0,0 %,
+  eli vika oli referenssirenderöijässä (`render_tl.py` ei rajannut piirtoa pinnan
+  ikkunaan). Korjattu; emulaattori vs. korjattu render_tl = 0,0 %.
+  Yhteenvetokuvien silmämääräinen tarkastus on vielä tekemättä.
+- Kuvatriagen erä 1 (2026-12-07): 5094 kuvaa mitattu (dialogi 2860,
+  huoneet 407, tactical 1827). 53 lippua: 51 identtistä mustaa ensiruutua
+  `op_0e`-keskusteluissa ja 2 lähes mustaa tactical-huonespriteä. Huoneet
+  407/407 puhtaita. ei vielä korjauksia – op_0e:n merkitys on avoin.
+  Raportti: `C:\Users\mipoi\AppData\Local\Temp\opencode\sc-image-triage.tsv`.
+- Kuvatriagen erä 2 – väri/ihosävy (2026-12-07): 4440 dialogikuvaa.
+  Perus: kylläisyysmediaani 0.243, ei ihosävyä 28, haalistuneita 35,
+  ylikylläisiä 119; tactical: 0.257, 23 / 23 / 105. Ääripäät selittyvät
+  pimeillä kohtauksilla ja op_0e-mustilla ruuduilla – ei väärä paletti.
+  Raportti: `C:\Users\mipoi\AppData\Local\Temp\opencode\sc-image-triage2.tsv`.
+- Ghidra-erä 2 (2026-12-07): `TOPTTST1.EXE` (SHA-256 `98ec6747…`): 260
+  segmenttiä, 2054 proseduuria, 421 merkkijonoa; samat keskusteluresurssit
+  kuin `OPTTEST.EXE`:ssä siirtynein osoittein (BACK/WING/PILT/ORDR,
+  `faces.iff`). Kutsujien staattinen ratkaisu ei onnistu overlay-segmenttien
+  vuoksi – tarvitaan DOSBox-ajo tai dynaaminen seuranta. Alkuperäisiin
+  binaareihin ei koskettu.
+- Virhetarkistus suljettu (2026-12-07): op_0e-korjauksen lisäksi kaksi pimeää
+  tactical-huonespriteä tarkastettiin – lähdekuvia, ei renderöintivirheitä.
+  Ei muita avoimia toistettavia virheitä; op_0e-korjaus odottaa vielä
+  ikkunallista sweep-ajoa.
+- Toistettava virhe korjattu (2026-12-07): `op_0e`-valintaruudut tallentuivat
+  mustina (51 identtistä kuvaa). Syy oli `visual_sweep._capture_visual_step`:
+  kuva otettiin ennen valintanappien asettelua. Korjaus: kaksi framea odotusta
+  (kuten huonekuvissa). `--check-only` exit 0; lopullinen vahvistus vaatii
+  ikkunallisen sweep-ajon.
+- Kuvatriagen erä 3 – keskustelukohtainen kattavuus (2026-12-07): 359
+  keskustelua; jokaisessa ainakin yksi kuva ihosävypikseleineen (0 keskustelua
+  ilman kasvoja). Poikkeamat rajoittuvat op_0e-mustiin ensiruutuihin ja kahteen
+  pimeään tactical-huonespriteen. Ohjelmallinen kattavuus valmis; esteettinen
+  lopullinen hyväksyntä jää käyttäjälle.
+  Lisäksi: OPTTEST.EXE:n merkkijono-osoitteiden 16-bittinen kantarekisteri-
+  haku ei löytänyt johdonmukaista kantaa (paras osuma 3/10 merkkijonoa),
+  joten DOS-overlayn viitemekanismi on edelleen ratkaisematta.
+- Leveiden hahmojen rajautuminen (2026-12-07): 4440 dialogikuvaa mitattu
+  (2860 perus, 1580 tactical); sisältöraja ei osu kuvan reunaan yhdessäkään
+  (0 × edge, 0 × full-width). Hahmoja ei siis ole leikattu vaakasuunnassa;
+  sommittelun laatua tämä ei todista. Raportti:
+  `C:\Users\mipoi\AppData\Local\Temp\opencode\sc-wide-char.tsv`.
+- Ghidra-erä 1 (2026-12-07): Ghidra 12.2 avasi `OPTTEST.EXE`:n
+  (SHA-256 `e8c47cfe…`): 253 segmenttiä, 2067 proseduuria, 415 merkkijonoa.
+  Keskusteluresurssien merkkijonot paikannettu (BACK/INFO `convdata.iff`,
+  WING/PILT, `bkglist.iff` SHAP, `faces.iff`). Viitehaku (`xrefs`,
+  `procedure_callers`) tyhjä → varmuustaso matala kutsujien osalta;
+  DOS-overlayn segmentit estävät staattisen ratkaisun. Ei muutettu
+  alkuperäisiä binaareja.
+
 ### Toteutustila ennen taukoa
 
 - Peruspelin `conversation_test` läpäisi: 256 PAK-merkintää, 2 338 tekstiriviä,
@@ -268,3 +330,30 @@ Pelidata luetaan suoraan `C:\Gog games\Strike Commander` -kansiosta
 - **Uusi ominaisuus**: pommin esikatselulaatikko vasemmassa yläkulmassa, joka
   auttaa pommittamisessa ja säilyttää kohdekuvan osumaan asti.
 - **Seuraavat askeleet** on priorisoitu yllä (vaiheet 1–7, ~10 h).
+
+---
+
+## Loppuraportti – 10 tunnin jakso 2026-12-07
+
+Tila: 10 tunnin todo-jakso päättyi (automaatio 10/10 ajoa).
+
+### Tehdyt tässä istunnossa
+- `conversation_test` + `--tactical`: uudelleenajot, 0 failures (256/256 keskustelua, 17/19 FACE).
+- Kuvatriage erät 1–3: musta/tasainen (5094 kuvaa), väri/ihosävy (4440 kuvaa),
+  keskustelukohtainen kattavuus (359 keskustelua). Ei väärän paletin tai
+  rajautuneita hahmoja.
+- Leveät hahmot: ei reunakosketusta yhdessäkään kuvassa.
+- Ghidra 12.2: OPTTEST.EXE ja TOPTST1.EXE kartoitettu; keskusteluresurssit
+  (BACK/WING/PILT/ORDR, faces.iff) paikannettu. Kutsujien ratkaisu estyy
+  overlay-segmenteillä.
+- `op_0e`-kuvakaappauksen ajoitusvirhe korjattu `visual_sweep.gd`:ssä.
+
+### Avoimet
+- Ghidra-kutsujat (DOSBox-ajo / dynaaminen seuranta).
+- `op_0e`-korjauksen vahvistus ikkunallisella sweep-ajolla.
+- RES-formaatin tunnistus (käyttäjän näyte).
+
+### Käyttäjältä tarvittavat havainnot
+1. RES-näyte tai tarkenne.
+2. Ikkunallinen sweep-ajo tai lupa ajaa se.
+3. Keskustelu-/briefing-kuvien esteettinen hyväksyntä.

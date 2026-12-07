@@ -5,7 +5,9 @@
 ##   --auto=flight|viewer|menu  --map=CANYON  --plane=OBJECTS/F-16DES.IFF
 ##   --auto=campaign (new) | --auto=continue  --tactical (play Tactical Operations / GAMEFLO2.IFF)
 ##   --campaign_auto: unattended campaign: auto-click base screens, fly every
-##     mission with --autopilot and advance through all stages (headless)
+##     mission with --autopilot and advance through all stages (headless).
+##     Add "-- --demo" (or --auto) as USER args: conversations only advance by
+##     themselves in demo/auto mode, otherwise the run idles in the base.
 ##   --conv=N (play conversation N)  --story=N (cut-scene MIDn)  --shot_scene=N (establishing shot N)  --transport=N
 ##   --mission=MISSIONS/MISN-10A.IFF  --spawn_area=2  --log  --autopilot  --endless_ammo  --kill_enemies (cheat)  --god (invincible; also --godmode/--invincible) --no_enemies (no hostile aircraft/defences)  --bomb_run  --debrief=2  --approach  --model=OBJECTS/MIG29.IFF  --cam=0..3  --frames=120  --shot=C:/path.png
 ##   --cockpit=photo: flat F-16 cockpit from a CC BY 2.0 photo

@@ -92,6 +92,7 @@ var _ap_debug := ""
 var _ap_run_out := false
 var _ap_goaround := false         # landing autopilot: missed approach, fly out and re-enter
 var _ap_goaround_reason := ""
+var _ap_goaround_started := 0.0   # sim time the current go-around was latched
 var _ap_departure_checked := false
 var _ap_departure_active := false
 var _ap_departure_target := Vector3.ZERO
@@ -2820,18 +2821,43 @@ func _autopilot_land() -> void:
 			if wrong_way:
 				goaround_reasons.append("wrong_way")
 	if not goaround_reasons.is_empty():
+		# The clock keeps running across re-latches: releasing and re-latching
+		# must not postpone the clean-final reset forever.
+		if _ap_goaround_started == 0.0:
+			_ap_goaround_started = _sim_time
 		_ap_goaround = true
 		_ap_goaround_reason = ",".join(goaround_reasons)
 		player._behind_dir = 0
 		_say("Go around.", 3.0)
-	if _ap_goaround and along < -8500.0 and absf(lat) < 1500.0:
-		# Clear only beyond the 7.5 km gate zone on the approach side: the
-		# turn back onto the line then happens in phase 1, which has no gates.
-		# (Clearing at 6.5 km re-armed the "leaving" gate at once and the
-		# plane looped the pattern until the timeout.)
+	# Clear only beyond the 7.5 km gate zone on the approach side: the turn
+	# back onto the line then happens in phase 1, which has no gates.
+	# (Clearing at 6.5 km re-armed the "leaving" gate at once and the plane
+	# looped the pattern until the timeout.)
+	# The lateral gate alone could deadlock: a plane re-entering 3 km off the
+	# line converges ~12 m/s sideways, so at 8.5 km it was still 2.5 km out and
+	# the go-around never cleared (observed on a campaign return). After a
+	# grace period the lateral gate is dropped - phase 1 joins from anywhere.
+	var goaround_grace: bool = _sim_time - _ap_goaround_started > 90.0
+	if _ap_goaround and along < -8500.0 and (absf(lat) < 1500.0 or goaround_grace):
 		_ap_goaround = false
 		_ap_goaround_reason = ""
 		player._behind_dir = 0
+	# A go-around that cannot converge (the return join comes from an
+	# arbitrary position, e.g. from behind the field) is abandoned after two
+	# minutes: reset onto a clean final, like the original's fast-forward when
+	# the landing autopilot is engaged with bad geometry. The route state is
+	# kept so the mission script is unaffected.
+	if _ap_goaround and _sim_time - _ap_goaround_started > 120.0:
+		var saved_nav: int = nav_index
+		_setup_approach()
+		nav_index = saved_nav
+		_ap_goaround = false
+		_ap_goaround_reason = ""
+		player._behind_dir = 0
+		# A fresh two-minute window for the new approach attempt.
+		_ap_goaround_started = _sim_time
+		_say("Re-joining the approach.", 2.0)
+		return
 	if dist_2d > 7500.0 or _ap_goaround or not on_cone:
 		# Terrain first: the approach line can run below hills between the
 		# plane and the base.

@@ -23,6 +23,9 @@ signal visual_step_presented(conversation_index: int, step_index: int, opcode: i
 var campaign
 var conv_index := 0
 var result := {"accepted": true}
+## Option index taken in demo/auto mode. 0 = the original default path; other
+## values let the visual sweep cover the alternative dialogue branches.
+var auto_choice := 0
 
 var _stage: Control
 var _bg: TextureRect
@@ -375,7 +378,7 @@ func _ask(options: Array) -> int:
 	# Auto-answer in demo/headless mode: Yes (0) for yes/no, first wingman for wingman selection
 	var auto_advance := OS.get_cmdline_user_args().has("--demo") or OS.get_cmdline_user_args().has("--auto")
 	if auto_advance:
-		picked[0] = 0
+		picked[0] = clampi(auto_choice, 0, options.size() - 1)
 	while picked[0] < 0 and not _skip and not auto_advance:
 		await get_tree().process_frame
 	for c in _choices.get_children():

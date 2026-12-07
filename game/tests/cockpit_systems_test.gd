@@ -69,6 +69,15 @@ func _initialize() -> void:
 	_check("radar scope on the pilot's left", face_raws.position.x < -1.0 and face_raws.position.y < 0.0)
 	_check("radar size from the original NORM shape",
 		inst._raws_size("f16").distance_to(Vector2(36.0 / 320.0 * 18.0, 32.0 / 200.0 * 10.125)) < 0.01)
+	# Original panel order from FORM:INST INFO: AIRSPEED x=125 (left),
+	# ALTIMETER x=161 (right), both y=166.
+	var alti_face: MeshInstance3D = inst.get_node("face_alti")
+	var speed_face: MeshInstance3D = inst.get_node("face_speed")
+	_check("altimeter is right of the airspeed indicator", alti_face.position.x > speed_face.position.x)
+	_check("ALT/KTS use the original INFO centres",
+		alti_face.position.distance_to(inst._rect_position(inst.ALTI_RECT_F16)) < 0.01
+		and speed_face.position.distance_to(inst._rect_position(inst.AIRS_RECT_F16)) < 0.01)
+	_check("standby gauges sit low on the panel", alti_face.position.y < -2.0 and speed_face.position.y < -2.0)
 	_check("F-22 radar uses its own original rect",
 		inst._raws_position("f22").distance_to(inst._screen_point((139.0 + 21.5) / 320.0, (104.0 + 16.0) / 200.0)) < 0.01)
 

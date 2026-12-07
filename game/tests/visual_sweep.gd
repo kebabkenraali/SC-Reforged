@@ -3,6 +3,8 @@
 ## Run (NOT --headless) with --demo so lines auto-advance:
 ##   Godot --path game --script res://tests/visual_sweep.gd -- --demo --dir=...
 ## Add --tactical to sweep GAMEFLO2.IFF / OPTIONS2.IFF / CONV2.PAK instead.
+## Add --choice=N to take option N at every yes/no and wingman choice, so the
+## alternative dialogue branches are covered too (0 = the original default).
 extends SceneTree
 
 var OUT := "user://visual_sweep"
@@ -15,6 +17,7 @@ var blank_screens := 0
 var blank_conversations := 0
 var visual_states_captured := 0
 var blank_visual_states := 0
+var choice_index := 0   # --choice=N: option taken at every choice (0 = default)
 
 
 func _initialize() -> void:
@@ -40,6 +43,10 @@ func _initialize() -> void:
 			conversation_limit = int(arg.substr(22))
 		elif arg.begins_with("--skip-conversations="):
 			conversation_skip = int(arg.substr(21))
+		elif arg.begins_with("--choice="):
+			# Option index taken at every yes/no and wingman choice: 0 is the
+			# default path, 1+ covers the alternative branches.
+			choice_index = int(arg.substr(9))
 	if tactical:
 		if explicit_out:
 			OUT = OUT.path_join("tactical")
@@ -105,6 +112,7 @@ func _initialize() -> void:
 		var p = ConversationPlayer.new()
 		p.campaign = camp
 		p.conv_index = n
+		p.auto_choice = choice_index
 		p.visual_step_presented.connect(_capture_visual_step)
 		root.add_child(p)
 		await p.play()
@@ -112,7 +120,8 @@ func _initialize() -> void:
 		if conversations_seen % 20 == 0:
 			print("VISUAL progress conversations=%d" % conversations_seen)
 		await process_frame
-		if not _shot("dialogue/final_conv_%03d" % n):
+		var suffix: String = "" if choice_index == 0 else "_c%d" % choice_index
+		if not _shot("dialogue/final_conv_%03d%s" % [n, suffix]):
 			blank_conversations += 1
 		p.queue_free()
 	print("VISUAL conversations=%d skipped=%d final_capture_failures=%d state_images=%d state_capture_failures=%d" %
@@ -127,6 +136,11 @@ func _initialize() -> void:
 func _capture_visual_step(conversation_index: int, step_index: int, opcode: int) -> void:
 	if opcode not in [0x01, 0x02, 0x03, 0x04, 0x0a, 0x0b, 0x0e, 0x0f, 0x11]:
 		return
+	# The step signal fires after one frame; choice buttons created by the
+	# player are laid out on the next frames. Without this wait the 0e wingman
+	# screen was captured fully black (51 identical 6397-byte images).
+	await process_frame
+	await process_frame
 	visual_states_captured += 1
 	var name := "dialogue/conv_%03d_step_%04d_op_%02x" % [conversation_index, step_index, opcode]
 	if not _shot(name):

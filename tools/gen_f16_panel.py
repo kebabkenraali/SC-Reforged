@@ -5,8 +5,11 @@ altitude, comm) are drawn by cockpit_instruments.gd, so nothing is double-drawn
 over painted-on instruments.
 
 The recess layout mirrors cockpit_instruments.gd PHOTO constant:
-    speed 0.31,0.25 0.10x0.20   alti 0.69,0.25 0.10x0.20   raws 0.319,0.64 0.1125x0.16
+    speed 0.4375,0.905 0.094x0.15   alti 0.55,0.905 0.094x0.15   raws 0.319,0.64 0.1125x0.16
     mfd_l 0.32,0.52 0.18x0.26   mfd_r 0.68,0.52 0.18x0.26   comm 0.50,0.84 0.52x0.06
+
+The speed/altitude positions come from the original FORM:INST INFO values
+(AIRS x=125 left, ALTI x=161 right, both y=166 on a 320x200 screen).
 
 The raws recess is at the position the original game draws its radar scope
 (FORM:INST:RAWS:INFO x=84 y=112 on a 320x200 screen, NORM shape 36x32).
@@ -23,8 +26,8 @@ W, H = 1600, 900
 
 # (key, cx, cy, wfrac, hfrac) — same as cockpit_instruments.gd PHOTO.
 RECESSES = [
-    ("speed", 0.31, 0.25, 0.10, 0.20),
-    ("alti",  0.69, 0.25, 0.10, 0.20),
+    ("speed", 0.4375, 0.905, 0.094, 0.15),
+    ("alti",  0.55, 0.905, 0.094, 0.15),
     ("raws",  0.319, 0.64, 0.1125, 0.16),
     ("mfd_l", 0.32, 0.52, 0.18, 0.26),
     ("mfd_r", 0.68, 0.52, 0.18, 0.26),

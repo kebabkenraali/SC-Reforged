@@ -81,9 +81,25 @@ func _initialize() -> void:
 		if name in ["mid2", "mid12", "mid36"]:
 			_check("%s has subtitles" % name, subtitles > 0, str(subtitles))
 		_check("%s draws to the screen (%d ops, %d voices, %d subtitles, %.0f s)" % [name, ops.size(), voices, subtitles, float(ops[-1][0]) / 1000.0], lit > 0, str(lit))
-		v.free()
+		_release(v)
 	print("cutscene_vm_test failures=%d" % failures)
 	quit(failures)
+
+
+## Drops the VM's resources explicitly before freeing it. The AudioServer and
+## the rendering server can keep their own references until exit, which shows
+## up as "ObjectDB instances leaked" (~4 per timeline); stopping the voices
+## and clearing the textures releases what we own.
+func _release(v) -> void:
+	for pl in v._voices:
+		pl.stop()
+		pl.stream = null
+	v._buffers.clear()
+	v._pal_tex = null
+	v._screen_tex = null
+	if v._view != null:
+		v._view.texture = null
+	v.free()
 
 
 func _collect_cutscene_ids(story_ids: Dictionary, transport_ids: Dictionary, effects: Array) -> void:

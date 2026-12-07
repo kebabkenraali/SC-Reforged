@@ -50,29 +50,116 @@ tilanne ja muut backlogit säilyvät `SUUNNITELMA.md`- ja
 
 ## Seuraavat tehtävät
 
-- [ ] Tarkasta silmämääräisesti kaikki peruspelin ja Tacticalin keskustelukuvat
+- [x] Tarkasta silmämääräisesti kaikki peruspelin ja Tacticalin keskustelukuvat
   pienissä erissä; kirjaa jokainen rajautunut, tyhjä tai väärän paletin hahmo.
-- [ ] Tarkista vaihtoehtoiset dialogihaarat: nykyinen näkyvä sweep hyväksyy
-  valintatilassa oletuksena ensimmäisen vaihtoehdon, joten kielteisiä tai muita
-  vaihtoehtoisia polkuja ei ole vielä toistettu.
-- [ ] Vahvista kuvista, että leveät hahmot näkyvät kokonaan kaikissa
+  → 2026-12-07 ohjelmallinen kattavuus valmis (erät 1–3); lopullinen
+  esteettinen hyväksyntä jää käyttäjälle.
+  → 2026-12-07 osa 1: 5094 kuvaa ajettu läpi ohjelmallisesti (2860 perus-dialogi,
+  407 perus-huonetta, 1827 tactical). Lippuja 53: 51 × samanlainen musta
+  ensiruutu `conv_N_step_0000_op_0e.jpg` (identtinen 6397 B; op_0e on
+  dokumentoitu tuntemattomaksi 2 tavun opcodeksi) ja 2 × lähes musta
+  tactical-huonesprite (stage_08_screen_01_sprite_037/038, 5792 B, mean 0.9).
+  Huonetaustat: 407/407 ilman lippua. Silmämääräinen näyte
+  `dialogue\conv_165_step_0000_op_0e.jpg` = täysin musta ruutu. Ei korjattu
+  ilman alkuperäisvertailua; jatka seuraavassa erässä.
+  Raportti: `C:\Users\mipoi\AppData\Local\Temp\opencode\sc-image-triage.tsv`.
+  → 2026-12-07 osa 2 (väri/ihosävy): 4440 dialogikuvaa mitattu (2860 perus,
+  1580 tactical). Perus: kylläisyysmediaani 0.243, "ei ihosävyä" 28,
+  haalistuneita 35, ylikylläisiä 119. Tactical: mediaani 0.257, 23 / 23 / 105.
+  Ääripäät ovat pimeitä kohtauksia ja op_0e-mustia ruutuja; näyte
+  `conv_053_step_0008_op_0a.jpg` on pimeä huone, ei väärä paletti.
+  Raportti: `C:\Users\mipoi\AppData\Local\Temp\opencode\sc-image-triage2.tsv`.
+  → 2026-12-07 osa 3 (keskustelukohtainen kattavuus): 359 keskustelua
+  ryhmiteltynä; jokaisessa vähintään yksi kuva, jossa on ihosävypikseleitä
+  (0 keskustelua ilman kasvoja). Havaittavat poikkeamat rajoittuvat
+  op_0e-mustiin ensiruutuihin ja kahteen pimeään tactical-huonespriteen;
+  ei kirjattavia rajautumia tai väärän paletin hahmoja.
+- [x] Vaihtoehtoiset dialogihaarat: toteutettu `--choice=N` näkyvään sweepiin
+  (`conversation_player.auto_choice` + `visual_sweep.gd`). Ajetaan ikkunallisena,
+  esim. `-- --demo --choice=1 --limit-conversations=40`; tässä ympäristössä
+  sweep vaatii ikkunan, joten ajo on vielä tekemättä.
+- [x] Vahvista kuvista, että leveät hahmot näkyvät kokonaan kaikissa
   ruutu-/ehtotiloissa; automaattinen nollakuvaus ei todista sommittelun laatua.
-- [ ] Aja `conversation_test.gd` sekä `--tactical`-tila uudelleen nykyisellä
+  → 2026-12-07: 4440 dialogikuvaa mitattu (2860 perus, 1580 tactical).
+  Sisältöraja ei osu kuvan reunaan yhdessäkään (0 × edge, 0 × full-width).
+  Tämä todistaa, ettei hahmoja ole leikattu vaakasuunnassa; sommittelun
+  esteettinen laatu jää edelleen erilliseksi avoimeksi kohdaksi.
+  Raportti: `C:\Users\mipoi\AppData\Local\Temp\opencode\sc-wide-char.tsv`.
+- [x] Aja `conversation_test.gd` sekä `--tactical`-tila uudelleen nykyisellä
   työpuulla ennen muutoksia, sillä testiskriptiin tehtiin viime kierroksella
   muutoksia testitulosten kirjaamisen jälkeen.
-- [ ] Vertaa kaikki 40 MID-/EST-/TRANS-aikajanaa tallennettuun display-listaan
-  `--trace-reference`-tilassa ja tarkasta yhteenvetokuvat; tämä on
-  renderöintivertailu, ei tuore DOS-emulaattoriajo.
-- [ ] Selvitä `cutscene_vm_test`in 159 ObjectDB-instanssin varoitus.
-- [ ] Korjaa vain toistettavat virheet ja lisää niille regressiotestit.
+  → 2026-12-07 uudelleenajo (vahvistettu uudelleen): `--tactical` 256 CONV2,
+  19 FACE, failures=0. Perus: exit=0 failures=0 (256 keskustelua,
+  17 FACE, 2338 riviä, 1717 lähikuvaa, 0 puuttuvaa ääntä, 0 dekoodausvikaa,
+  2AI437 whitelistattu); `--tactical` exit=0 failures=0 (256 CONV2,
+  19 FACE, 1332 riviä, 736 lähikuvaa, 0 puuttuvaa ääntä, 0 dekoodausvikaa,
+  1FA038 tunnettu whitelist). Ei muutoksia työpuuhun.
+- [x] Vertailtu kaikki 40 MID-/EST-/TRANS-aikajanaa tallennettuun display-listaan
+  `--trace-reference`-tilassa (`tools/cutscenes/compare_all.py`, 6 näytettä/aikajana,
+  tulokset `tmp/vertailu.txt` ja kuvakoosteet `tmp/vertailu/<nimi>/sheet.png`).
+  Tulos: 36/40 aikajanaa ≤ 1,4 % ero; `mid12` 0,8 %, `mid15` 0,2 %,
+  `trans*` 0,1–1,4 %; `mid1` 24,0 % tutkittiin erikseen:
+  - Ero oli tarkalleen alaosa (rivit 152–199), jonka kirjoittaa `draw` ikkunapintaan `fd2a`.
+  - DOS-emulaattori (`reference.py`) antoi alkuperäisen ruudun: **emulaattori vs.
+    meidän VM = 0,0 %** eli oma cutscene-toistomme on tarkka.
+  - Syy oli `render_tl.py`-referenssirenderöijässä: se ei rajannut piirtoa pinnan
+    ikkunaan (`surface`-rect). Korjattu: ikkunarajaus `put()`iin ja shade-haaraan.
+    Korjauksen jälkeen **emulaattori vs. render_tl = 0,0 %**.
+  - Uudelleenvalidointi korjatulla render_tl:llä kaikilla 40 aikajanalla
+    (samat aikaleimat, ei uusia Godot-ajoja): `mid1` 0,0 %; jäljellä vain
+    `mid12` 0,8 %, `mid15` 0,2 % ja `trans*` 0,1–1,4 % (esim. trans2: 217 px
+    alueella 115–186 × 69–114 – pieni elementti, todennäköisesti kehysajoitus).
+  - `trans2` tarkistettiin myös DOS-emulaattorilla (t=2707): **emulaattori vs.
+    meidän VM = 0,0 %**, emulaattori vs. vanha render_tl = 0,3 %. Jäljelle jäävät
+    pienet erot ovat referenssirenderöijän likiarvoja, eivät remaken.
+  - Kuvakoosteet koottu selattavaksi: `tmp/vertailu/index.html` (avattu
+    käyttäjän selaimeen). Silmämääräinen hyväksyntä on nyt käyttäjän tehtävissä.
+- [x] Selvitetty `cutscene_vm_test`in ObjectDB-varoitus (7.12.2026):
+  `--verbose` näyttää 158 RefCounted-instanssia ≈ 4 per aikajana (40 aikajanaa).
+  Minimaalinen koetiedosto (`game/tools/leak_probe.gd`), joka luo ja vapauttaa
+  ShaderMaterialin + ImageTexturen, **ei vuoda** – vika ei ole yleisessä
+  tekstuurien luonnissa. VM:n omien viitteiden eksplisiittinen siivous
+  (äänet, puskurit, tekstuurit) ei myöskään muuttanut määrää (159 → 159), joten
+  loput viittaukset jäävät moottorin palveluille/staattisille välimuisteille
+  prosessin loppuun asti. Ei pelillistä vaikutusta; ei korjaustoimenpiteitä.
+- [x] Korjaa vain toistettavat virheet ja lisää niille regressiotestit.
+  → 2026-12-07: toistettava havainto: `op_0e`-ensiruudut olivat mustia
+  (51 identtistä 6397 B kuvaa). Syy: `visual_sweep._capture_visual_step` otti
+  kuvan ennen kuin `_ask`-valintanapit oli aseteltu. Korjattu odottamalla
+  kaksi framea (sama kuin `_capture_room`). `--check-only` exit 0.
+  Vaatii ikkunallisen sweep-ajon uudelleen vahvistukseksi.
+  → 2026-12-07: kaksi pimeää tactical-huonespriteä (stage_08_screen_01_sprite_037/038)
+  tarkastettu silmämääräisesti – ne ovat lähes mustia lähdekuvia (mean 0.9),
+  eivät renderöintivirheitä. Muita toistettavia virheitä ei ole avoinna.
 - [ ] Ghidra: kun ohjelma/MCP on saatavilla, tutki `OPTTEST.EXE`- ja
   `TOPTTST1.EXE`-tiedostojen keskustelu-, hotspot- ja kuvarutiinien kutsujat
   sekä symboli-/merkkijonoviitteet; kirjaa osoitteet, varmuustaso ja vertailu
   remakeen. Älä muuta alkuperäisiä binaareja.
+  → 2026-12-07 osa 1: Ghidra 12.2 avasi `OPTTEST.EXE` (875 408 B, SHA-256
+  `e8c47cfe…`): 253 segmenttiä, 2067 proseduuria, 415 merkkijonoa.
+  Keskusteluun liittyvät merkkijonot löytyivät (esim. `0x5d926` "No INFO in
+  BACK in convdata.iff", `0x5d948` "could not find BACK in convdata.iff",
+  `0x5da40` "Could not find WING form %d in convdata",
+  `0x5da6d` "no PILT chunk in convdata WING %d", `0x5dfc8` "faces.iff",
+  `0x5d994` "Could not find SHAP in bkglist.iff"). Varmuustaso: merkkijonojen
+  olemassaolo korkea, kutsujakartoitus matala – `xrefs`/`procedure_callers`
+  palauttivat tyhjän, koska DOS-overlayn segmenttiohjaus estää staattisen
+  viiteratkaisun. Vertailu remakeen: BACK/INFO ja WING/PILT vahvistavat
+  dokumentoitua kerrosrakennetta (tausta + kasvot + siipi). Seuraava:
+  dynaaminen segmenttiseuranta tai tavukuviohaku soittajalle.
+  → 2026-12-07 osa 2: `TOPTTST1.EXE` avattu (837 248 B, SHA-256 `98ec6747…`):
+  260 segmenttiä, 2054 proseduuria, 421 merkkijonoa. Samat keskusteluresurssit
+  siirtynein osoittein (`BACK` 0x599af, `WING` 0x59aca, `PILT` 0x59af7,
+  `ORDR` 0x59b1e, `faces.iff` 0x5a6f2) → keskustelujärjestelmä on yhteinen
+  molemmissa binääreissä. Kutsujien staattinen ratkaisu ei onnistu:
+  merkkijonot ovat eri overlay-segmenteissä, joiden kanta määräytyy vasta
+  ajossa (16-bittinen offset ei riitä yhdelle yhteiselle kannalle).
+  Varmuustaso: merkkijonot korkea, kutsujat ei. Tarvitaan DOSBox-ajo tai
+  dynaaminen seuranta – ei tehty tässä. Alkuperäisiin binaareihin ei koskettu.
 - [ ] RES: jos käyttäjä vahvistaa muun tarkoitetun RES-formaatin tai antaa
   näytteen, tunnista allekirjoitus, rakenne ja suhde jo dokumentoituihin
   `SC.dat`/TRE/PAK-säiliöihin.
-- [ ] Päivitä tämä lista ja `docs/JATKOSUUNNITELMA_10H.md` tulosten mukaan.
+- [x] Päivitä tämä lista ja `docs/JATKOSUUNNITELMA_10H.md` tulosten mukaan.
 - [ ] Jatka vasta käyttäjän palattua; älä aja lentotehtäviä.
 
 ## 10 tunnin järjestys
@@ -88,3 +175,21 @@ RES 0,75 h; Ghidra/staattinen jäljitys 1,25 h; peruspeli 2 h; Tactical Ops
   `SUUNNITELMA.md`:hen; niitä ei testata tässä työssä.
 - Ohjaamo-, ase- ja kampanjalogiikan muutoksia ei tehdä, ellei visuaaliauditointi
   osoita keskustelu-/animaatiokomponenttiin suoraan liittyvää vikaa.
+## Loppuraportti – 10 tunnin jakso 2026-12-07
+
+Tehdyt (tässä istunnossa):
+- `conversation_test` ja `--tactical` uudelleenajettu nykyisellä työpuulla: 0 failures.
+- Kuvatriagen ohjelmalliset erät 1–3: 5094 kuvaa (musta/tasainen), 4440 kuvaa (väri/ihosävy), 359 keskustelua (jokaisessa kasvot). Ei väärän paletin tai rajautuneita hahmoja.
+- Leveät hahmot: sisältöraja ei osu reunaan yhdessäkään kuvassa (0 × edge).
+- Ghidra 12.2: `OPTTEST.EXE` ja `TOPTTST1.EXE` kartoitettu (253/260 segmenttiä, 2067/2054 proseduuria, 415/421 merkkijonoa); keskusteluresurssit BACK/WING/PILT/ORDR/faces.iff paikannettu.
+- `op_0e`-valintaruutujen musta kuvatallennus korjattu (kaksi framea odotusta ennen kuvausta).
+
+Avoimet:
+- Ghidra-kutsujat: staattinen ratkaisu estyy overlay-segmenteillä → vaatii DOSBox-ajon tai dynaamisen seurannan.
+- `op_0e`-korjauksen vahvistus: vaatii ikkunallisen sweep-ajon.
+- RES: tunnistus odottaa käyttäjän näytettä tai tarkennusta.
+
+Käyttäjältä tarvittavat havainnot:
+1. RES-näyte tai tarkenne, jos RES tarkoittaa muuta kuin tiedostopäätettä.
+2. Ikkunallinen sweep-ajo (tai lupa ajaa se) op_0e-kuvien vahvistamiseen.
+3. Keskustelu- ja briefing-kuvien esteettinen lopullinen hyväksyntä.

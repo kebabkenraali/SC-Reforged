@@ -61,6 +61,18 @@ Talletetut listat ovat `game/data/cutscenes/` (esim. `mid1.json` 844 kt,
 `trans0.json` 574 kt, `est0..17`). Ne ovat omaa johdettua dataa: niissä ei ole
 alkuperäistä grafiikkaa eikä repliikkejä.
 
+### Pinnat ja ikkunarajaus
+
+Esityslistan `surface`-operaatio antaa pinnan nimen, segmentin, perusosoitteen,
+rivin pituuden ja **ikkunasuorakulmion**. Useat nimet voivat osoittaa samaan
+segmenttimuistiin (esim. `screen` ja `fd2a`), jolloin ikkuna rajaa, mihin kohtaan
+saa piirtää. Remake (`cutscene_vm.gd`) rajaa piirron ikkunaan, kuten alkuperäinen
+tekee. Tämä varmistettiin DOS-emulaattoria vastaan:
+`reference.py` 1 15807 antaa alkuperäisen ruudun, ja **emulaattori vs. remake
+= 0,0 % ero**. Referenssirenderöijä `render_tl.py` ei aiemmin rajannut, mikä näytti
+mid1:ssä 24 %:n eron alaosassa (rivit 152–199); rajaus lisättiin ja sen jälkeen
+emulaattori vs. render_tl = 0,0 %.
+
 ## 4. Keskustelut
 
 Keskustelujen skriptit ovat `GAMEFLOW/CONV.PAK`:ssa, yksi LZW-pakattu merkintä
