@@ -4067,6 +4067,23 @@ func _update_auto_land(dt: float) -> void:
 
 
 ## Ends a mission and shows the debrief. reason: landed / lost / script_failed / quit
+## Debrief statistics. In campaign mode the mission's payment (VM register 1,
+## in k$) is included - it is only known after the flight, which is why the
+## briefing cannot show it. Fuel left comes from the new fuel state.
+func _debrief_stats(t: float, targets_dead: int, allies_alive: int) -> Array:
+	var rows := [["Flight time", "%d:%02d" % [int(t) / 60, int(t) % 60]],
+		["Targets destroyed", "%d / %d" % [targets_dead, targets_dead + targets_left()]],
+		["Air kills", stats.air_kills], ["Ground kills", stats.ground_kills],
+		["Wingman kills", stats.wingman_air_kills + stats.wingman_ground_kills],
+		["Rounds fired", stats.shots], ["Missiles fired", stats.missiles], ["Bombs dropped", stats.bombs],
+		["Hull", "%d %%" % int(maxf(player.health, 0.0)) if player.alive else "lost"],
+		["Fuel left", "%d %%" % int(roundf(player.fuel * 100.0))],
+		["Wingmen", "%d / %d" % [allies_alive, allies.size()]]]
+	if campaign_mode:
+		rows.insert(0, ["Payment", "%d k$" % int(_vm_regs.get(1, 0))])
+	return rows
+
+
 func _end_mission(reason: String) -> void:
 	if mission_over or mission == null:
 		return
@@ -4108,13 +4125,7 @@ func _end_mission(reason: String) -> void:
 	var d = Debrief.new()
 	d.report = {"result": result, "reason": why, "mission": mission.name, "file": mission_file.get_file().get_basename(),
 		"waypoints": wps, "log": radio_log,
-		"stats": [["Flight time", "%d:%02d" % [int(t) / 60, int(t) % 60]],
-			["Targets destroyed", "%d / %d" % [targets_dead, targets_dead + targets_left()]],
-			["Air kills", stats.air_kills], ["Ground kills", stats.ground_kills],
-			["Wingman kills", stats.wingman_air_kills + stats.wingman_ground_kills],
-			["Rounds fired", stats.shots], ["Missiles fired", stats.missiles], ["Bombs dropped", stats.bombs],
-			["Hull", "%d %%" % int(maxf(player.health, 0.0)) if player.alive else "lost"],
-			["Wingmen", "%d / %d" % [allies_alive, allies.size()]]]}
+		"stats": _debrief_stats(t, targets_dead, allies_alive)}
 	d.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	d.fly_again.connect(func(): get_tree().paused = false; restart.emit())
 	d.campaign_mode = campaign_mode
