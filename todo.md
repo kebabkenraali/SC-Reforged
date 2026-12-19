@@ -1,4 +1,4 @@
-# TODO — animaatiot ja keskustelut (2.12.2026)
+# TODO - projektin työlista (päivitetty 2026-12-20)
 
 Tämä uusi työlista korvaa aiemman viittauksen `todo.md`-tiedostoon: projektissa
 ei ollut sellaista tiedostoa ennen tätä tehtävää. Laajempi pelin kehityksen
@@ -29,6 +29,9 @@ P1 - tärkeä parannus:
 
 P2 - syvyys:
 - Stubi -> moduuli -mappaus ajonaikaisella dumpilla; REQU-mappaus; a5:n toinen SPOT; Ghidra-kutsujen tavukuvio; BW:n omistajuus (block-numerot).
+- Lentomallin DOS-vs-port -mittaus (KEHITYSKOHTEET #3: DYNM/JDYN kytketty mutta "tuned, not exact").
+- Äänen DOS-vs-port A/B-vertailu (KEHITYSKOHTEET #9: ADL-tulkinta osin todistettu).
+- MFD-sivujen vaihto ja puuttuvat sivut AARD/AGRD/GCAM (data CKPT:ssä).
 
 P3 - myöhemmin:
 - RES-tunnistus (odottaa käyttäjän näytettä); [0x322F]-kirjoittaja (vaatii DOSBox-X-ajon).
@@ -90,6 +93,8 @@ Käytä `docs/JATKOSUUNNITELMA_10H.md`-tiedoston tuntijakoa: lähtötaso 0,5 h;
 RES 0,75 h; Ghidra/staattinen jäljitys 1,25 h; peruspeli 2 h; Tactical Ops
 2 h; animaatioiden visuaalinen vertailu 1,5 h; korjaukset/testit 1,5 h; raportti
 0,5 h. Lentotehtävät pysyvät koko ajan pois rajauksesta.
+[2026-12-20: tämä jako on vanhentunut - nykyinen prioriteetti on listan P0-kohdissa
+(DOS-ajotodiste, päätöskohteet) ja lentotehtäviä ajetaan todisteeksi, ei rajausta pois.]
 
 ## Rajauksen ulkopuolelle jätetty backlog
 
@@ -408,6 +413,12 @@ tarkistettu ajamalla (ei pelkkiä väitteitä).
   määrittelemättömäksi.
 - [x] `dokumentaatio.txt` generoitu uudelleen (`tools/rebuild_dokumentaatio.py`): 168 lähdettä, 1,64 MB.
 - [ ] MISN-11A / E2 --log-ajot käynnissä (tmp/sprint_20261220/).
+  → 2026-12-20 [OBSERVED]: 11A = Mission failed (AWACS tuhoutui, sentry ei suojeltu; luokittelu nyt oikein).
+  E2 = 900 s timeout (loputon kääntötaistelu). Molemmat kirjattu omiin kohtiinsa yllä.
+- [x] Täysi testisarja lennoilla (`-Taydet 3`): 0 vikaa, MISN-1A 3/3 success.
+- [x] Hidas sarja (`-Hitaat`): `all_missions_test` 0 vikaa. `cockpit_mission_sweep` jumittui
+  (vanhentunut `FlightScene.COCKPIT_MODELS` -viittaus; mappaus siirretty cockpit_profile.gd:hen).
+  Korjattu testi käyttämään `CockpitProfile.get_profile_static()`; vahvistusajo käynnissä.
 
 - [x] 3D-ohjaamo laajennettu DOS-moduuleilla: ALT/KTS-analogimittarit, ICP/UFC-näyttö ja ANN-varoituspaneeli (`f16_3d_cockpit.gd`). `AnalogDial`-asteikko korjattu: kierto ala-vasemmalta huipun kautta ala-oikealle (aukko alhaalla) ja kello mahtuu viewporttiin. Testi kattaa uudet solmut + 9 framebufferia.
 - [x] Photo-ohjaamo: paneeliin aidot läpinäkyvät reiät (`gen_f16_panel.py` RGBA) ja live-mittarit upotettu paneelin TAAKSE (priority 60 < 100, syvyyskompensointi). Face–hole-ero 0,0 px (`game/tools/photo_layout_probe.gd`). HUD-lasi prioriteetilla 110 näkyy paneelin päällä (oli piilossa, max priority 127). Instrumenttieditori ei photo-tilassa ohita rei'itystä. `StoresDisplay`-laskurit eivät enää valu viewportin ulkopuolelle (oikealle tasaus ilman leveyttä).

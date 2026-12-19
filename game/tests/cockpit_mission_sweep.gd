@@ -3,6 +3,7 @@
 ## attached where the install ships one, and that no script errors occur.
 extends SceneTree
 
+const CockpitProfile = preload("res://scripts/game/cockpit_profile.gd")
 
 var failures := 0
 
@@ -29,7 +30,9 @@ func _initialize() -> void:
 			f.free()
 			continue
 		var key: String = f.player.display_name.to_upper()
-		var expected: String = FlightScene.COCKPIT_MODELS.get(key, "")
+		# The cockpit model mapping lives in cockpit_profile.gd (moved out of
+		# FlightScene): ckpt = the original CKPT file for this aircraft.
+		var expected: String = CockpitProfile.get_profile_static(key).get("ckpt", "")
 		var has_data: bool = expected != "" and sc.has(expected)
 		if has_data:
 			with_cockpit += 1
