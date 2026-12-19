@@ -36,6 +36,9 @@ func _initialize() -> void:
 		"bank after 10x step %.0f deg" % rad_to_deg(evasion_bank))
 
 	var flight = load("res://scripts/game/flight_scene.gd").new()
+	# Weapon-release checks below exercise the autopilot's firing path, which
+	# is off by default (--ap_fire): enable it explicitly for this fixture.
+	flight.ap_fire = true
 	flight.player = load("res://scripts/game/aircraft.gd").new()
 	fixture_root.add_child(flight.player)
 	flight.player.set_physics_process(false)

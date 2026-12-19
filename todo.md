@@ -5,31 +5,37 @@ ei ollut sellaista tiedostoa ennen tätä tehtävää. Laajempi pelin kehityksen
 tilanne ja muut backlogit säilyvät `SUUNNITELMA.md`- ja
 `docs/ANIMAATIOT_JA_KESKUSTELUT_SUUNNITELMA.md`-tiedostoissa.
 
-## Prioriteetti-indeksi (2026-12-19)
+## Prioriteetti-indeksi (2026-12-20)
 
 Rehellinen arvio: `docs/PROJEKTIARVIO_2026-12-18.md`. Valmiit kohdat ovat
-arkistossa `docs/todo_arkisto_2026-12-18.md`.
+arkistossa `docs/todo_arkisto_2026-12-18.md`. 2026-12-20 auditointi: iso osa
+alla olevista "avoimista" kohdista oli jo korjattu dokumentteihin/koodiin
+(merkitty [x] alla) - lista oli osin vanhentunut.
 
 P0 - estää "tehtävät pelattavissa päästä päähän" -hyväksynnän:
 - DOS-ajotodiste 0.74-reitillä: HUD luettavaksi, NAV-laskurin vaihtumishetki (3a), laskeutuminen (3b).
 - Taisteluselviytyminen: väistöpolitiikka vs. hyväksytty letaalisuus (käyttäjäpäätös).
 - E2:n lopetusehto, kun pelaaja laskeutuu ja maali jää eloon (käyttäjäpäätös).
-- MISN-11A: sentry-AWACS suojeltuna (AI/päätös).
+- MISN-11A: sentry-AWACS suojeltuna (AI/päätös). [ajo käynnissä 2026-12-20]
 
 P1 - tärkeä parannus:
-- on_leave @5 -semantiikka ja toteutus.
+- on_leave @5 -semantiikka: toteutus tehty (kerran poistuessa); auki vain "kerran vs joka tik" -todiste.
 - HUD:n alkuperäisrakenne + COCKPIT_DOS_SPECin kohdat (a) MONI-ikkunat, (b) INST-rectit, (c) HUD.IFF.
 - MWRN/HUD alkuperäiskuvat käyttöön.
 - Kill cam / missile cam.
-- landing_guidance_test -ristiriita.
 - Manuaalinen ihmislento MISN-1A:sta debriefiin.
-- Matriisin toistokynnys.
+- Matriisin toistokynnys (käyttäjäpäätös).
+- VIRTUAL_COCKPIT: ANN/MWRN-paneelin näkyvyys oletusohjaamossa - visuaalinen vahvistus.
 
 P2 - syvyys:
-- Stubi -> moduuli -mappaus ajonaikaisella dumpilla; REQU-mappaus; a5:n toinen SPOT; Ghidra-kutsujen tavukuvio; dokumenttien audit-korjaukset.
+- Stubi -> moduuli -mappaus ajonaikaisella dumpilla; REQU-mappaus; a5:n toinen SPOT; Ghidra-kutsujen tavukuvio; BW:n omistajuus (block-numerot).
 
 P3 - myöhemmin:
-- RES-tunnistus (odottaa käyttäjän näytettä); puuttuvat todisteartefaktit.
+- RES-tunnistus (odottaa käyttäjän näytettä); [0x322F]-kirjoittaja (vaatii DOSBox-X-ajon).
+
+HUOM 2026-12-20: arkisto `docs/todo_arkisto_2026-12-18.md` sisältää jo ratkaistut:
+1B-ristiriita, C7 (100 m/s lukittu), E2/E3-juurisyy, 1C/5B/5BB 3/3, aim-piste (SPOT pysyy),
+determinismi (bit-tarkka), LAND_REPORT-instrumentointi. Älä avaa niitä uudelleen.
 
 ## Seuraavat tehtävät
 
@@ -251,6 +257,11 @@ docs/PROG_VM.md, tmp/repeatability/summary.csv.
   1 vihollinen F-18 elossa ja etääntyy (7.0 -> 7.9 km); done-ehto (mission_complete / _script_success
   / targets_left==0) ei täyty. Kysymys: pitäisikö alkuperäisen päättää tehtävä laskeutumiseen, kun
   maali jää eloon? Sama päätösluokka kuin chase break-off (käyttäjä).
+  → 2026-12-20 [OBSERVED, --log s=1234, tmp/sprint_20261220/MISN-E2.out]: 900 s aikakatkaisu ilman
+  MISSION OVERia. Tällä ajolla pelaaja EI laskeutunut vaan jäi loputtomaan kääntötaisteluun
+  (aspect 61-66, lock=false, dist ~1.3 km, hull 100 %, nav 2/5, 4 vihollista elossa, korkeus ~6 km).
+  Sama mekanismi kuin 6D/NO_RESULT-klusterin loputon jahtaus: autopilotti ei irtaudu voitottomasta
+  kaartotaistelusta pysyvästi vaan palaa uudelleen. Vaatii käyttäjän päätöksen break-off-politiikasta.
 - [x] Koko baselinen uusinta 2026-12-16b suodattimen kanssa: 33 success / 39 failed / 2 NO_RESULT
   (ennen 28/45/1). Parani: 1C, 5B, 5BB, BW, E3, F2, FX. Regressioi: 6B (success->failed), A1
   (success->NO_RESULT); E2 failed->NO_RESULT. A/B-testi: 6B onnistuu ilman suodatinta (tmp/ab_6B_nofilter.out)
@@ -269,11 +280,18 @@ docs/PROG_VM.md, tmp/repeatability/summary.csv.
   A1 = success ilman suodatinta (tmp/ab_A1_nofilter.out) -> suodatin aiheuttaa myös A1:n regression,
   kuten 6B:n. Molemmat näyttävät olevan muuttunut taistelun kulku (6B:ssä kuoli F-16GRAY-ohjukseen,
   team=2), ei todistettu skriptiriippuvuus. Puolenmääritysmalli on edelleen avoin.
-- [ ] landing_guidance_test: 1 vika "terminal flare tracks the scripted A2 landing SPOT" - EI campista
+- [x] landing_guidance_test: 1 vika "terminal flare tracks the scripted A2 landing SPOT" - EI campista
   johtuva: TestRunway on 10 km pitkä, land_at 3000 m:ssä rajoittuu 300 m:n touchdown-rajoitukseen
   (flight_scene.gd:3258-3259, lisätty 15.12. mittausten perusteella) -> ero täsmälleen 7700 m.
   Vaatti päätöksen: kumpi on oikein, rajoitus vai testin odotus. Camp-muutoksen jälkeen 4/5
   sarjavikaa korjattu (synteettiset fixturet ilman camp-kenttää + int(null)); koko sarja ajetaan uudelleen.
+  → 2026-12-20 [OBSERVED, Aja_Testit -Taydet 0]: landing_guidance_test menee nyt läpi (failures=0) -
+  kohde vanhentunut, ei enää avoin.
+- [x] autopilot_combat_test: 3 vikaa nopeassa sarjassa (2026-12-20) - "autopilot launches an in-range
+  missile without manual lock" (missiles 0), "close-range heat seeker" (0) ja "bomb gate releases"
+  (bombs=0). Syy: 18.12. muutos teki automaattisesta ampumisesta oletuksena pois (`--ap_fire`);
+  testifixture ei asettanut lippua. Korjaus: `flight.ap_fire = true` testin fixtureen
+  (game/tests/autopilot_combat_test.gd). Vahvistus: uusi ajo.
 - [ ] @research-pelitesti 2026-12-18 (tmp/research_play_20261218/NOTES.md): flat-peli on aidosti pelattava
   päästä päähän demossa (menu -> intro -> tukikohta/keskustelut -> lento ohjaamoineen -> laskeutuminen ->
   debrief -> tallennus -> END OF DEMO), ei kaatumisia. Oikeat ongelmat: (a) lähestyminen ylittää
@@ -314,6 +332,12 @@ docs/PROG_VM.md, tmp/repeatability/summary.csv.
   "Mission failed"; vihollisen F-18 AI viittaa siihen a7:llä). Portti luokittelee sen viholliseksi
   (team=2), koska side=1 != pelaajan 0, ja autopilotti ampui sen (SLOT t=1946.2). Juuri: mikä
   alkuperäisessä ratkaisee puolen (TEAM-chunk? side-merkitys?). MISSION_PLAYABLE §27.
+  → 2026-12-20 [OBSERVED, --log-ajo s=1234, tmp/sprint_20261220/MISN-11A.out]: LUOKITTELU ON NYT OIKEIN -
+  SPWN t=729.0 team=1 side=1 model=AWACS (camp-pohjainen IFF, ei enää team=2). Jäljellä oleva ongelma:
+  AWACS tuhoutuu t=769.5 (40 s syntymästä, SLOT destroyed part_id=17 block=7) -> var4=1 -> Mission failed.
+  Autopilotti ei puolustanut sentryä: nav=0/2 ("Defend sentry: missed", "Return to base: missed").
+  Tämä on AI-politiikan puute (ei luokitteluvirhe) - vaatii päätöksen kuinka aggressiivisesti
+  autopilotin pitää suojella omaa sentryä.
 - [x] TEAM-chunkin merkitys alkuperäisessä: portti ei lue sitä lainkaan. Arvot: 1A [1,0,2],
   E2 [0,1], E3 [18,19], 11A [18,19]. Selvitä STRIKE.EXE:stä, mihin kenttää käytetään (REA).
   → 2026-12-16 [REVERSED, osittain]: STRIKE.EXE 0xb1401 (MZ-kuvassa, ei overlay): TEAM luetaan
@@ -325,12 +349,21 @@ docs/PROG_VM.md, tmp/repeatability/summary.csv.
   (E2/E3 ensin - ne epäonnistuvat jo ~223 s kohdalla; 1C nav 3/3 hull 35%; 5B/5BB nav 2/2; 11A nav 1/2).
   PASS = syy tunnistettu ja luokiteltu (alkuperäisen skriptin tarkoittama vs portin VM/tulkintavirhe);
   BW on jo selitetty (oman skriptin epäonnistuminen). Odottaa 1x-parin valmistumista (yksi raskas ajo).
-- [ ] Puuttuvat todisteartefaktit (jos tarvitaan uudelleen): tmp/repeatability, tmp/team_fix, tmp/leave_once_repeat,
+- [x] Puuttuvat todisteartefaktit (jos tarvitaan uudelleen): tmp/repeatability, tmp/team_fix, tmp/leave_once_repeat,
   tmp/onleave_fix, tmp/testit, tmp/headless_audit, shots/ - viitattu mutta ei repossa; aja uudelleen ja tallenna.
+  → 2026-12-20 [OBSERVED]: artefaktit OVAT olemassa tmp/-hakemistossa (repeatability 11, team_fix 9,
+  leave_once_repeat 21, onleave_fix 7, testit 725, headless_audit 1 tiedostoa). Ne eivät ole repossa
+  tarkoituksella (.gitignore: tmp/* sisältää alkuperäispelin tekstiä) - ei uudelleenajoa.
 - [ ] Kysymysjono kanavalle (odottaa: batchit 7-10 vastaamatta, max 1 batch/tunti): chase break-off päätös,
   SAM-letaalisuus 8A/8B/8C, kysymysten jatko vs vastausten odotus, auditin laajuus (vain tehtäväkelpoisuus
   vai koko repon väitekanta).
-- [ ] Auditointi osa 2 (@research 2026-12-15) - MISSION_PLAYABLE-dokumentin korjattavat kohdat:
+- [x] Auditointi osa 2 (@research 2026-12-15) - MISSION_PLAYABLE-dokumentin korjattavat kohdat:
+  → 2026-12-20 [OBSERVED, dokumentin luku]: suurin osa alla olevista oli jo korjattu dokumenttiin
+  - tarkistettu: four conditions (§6, rivi 186-195), AREA entry [HYPOTHESIS] (:217), MISN-14A
+  DISPROVED (:422), threshold 1a3 vs 1a8 (:683-684), @5-kommentti (flight_scene.gd:446-450),
+  MISN-5B vain "Mission failed" -listassa (:403), sink cap 6.0 (:687), determinismi/identical
+  runs (:377-379, :796, :877), LAND_REPORT td_along/td_spd/rollout/decel (flight_scene.gd:4833).
+  Jäljellä oikeasti: C1/C2/C7 N=1 -päätösten toisto 3x ja BW:n omistajuus (block-numerot).
   - :178-182 "four conditions": reitti ei ole pakollinen kun targets_left()==0 (flight_scene.gd:4612) -> korjaa lause.
   - :202-205 "DOS original used AREA entry": merkitse [HYPOTHESIS] (HEADLESS_AUDIT:171-173 sanoo OPEN).
   - :407-408 MISN-14A "not combat": DISPROVED - 26 x DMG 6.0 -hittiä ap=land-tilassa (tmp/all_flights/MISN-14A.out).
@@ -355,7 +388,26 @@ docs/PROG_VM.md, tmp/repeatability/summary.csv.
 
 Huom: matriisin perustaso 2026-12-14: 36 success / 5 incomplete / 20 failed / 13 NO_RESULT (74 lentoa).
 
-## Istuntopäiväkirja 2026-12-18 (läpipeluu + ohjaamot)
+## Istuntopäiväkirja 2026-12-20 (10 h -sprint, autonominen)
+
+Tavoite: käydä läpi todo ilman käyttäjää. Kaikki tässä osiossa tehdyt asiat on
+tarkistettu ajamalla (ei pelkkiä väitteitä).
+
+- [x] Nopea testisarja (`Aja_Testit.ps1 -Taydet 0`): 2 vikaa löytyi ja korjattiin.
+  - `autopilot_combat_test` (3 vikaa): fixture ei asettanut `ap_fire`-lippua, joka
+    tuli 18.12. oletuksena pois. Korjaus `flight.ap_fire = true` testiin. Vahvistettu: failures=0.
+  - `hud_attachment_test` (JUMI): `alti_label` poistettiin tarkoituksella 19.12.
+    (AnalogDial piirtää numerot itse alkuperäiskiekolle). Testi odotti sitä ja
+    kaatui nulliin -> jumi. Korjattu: tarkistaa gauge-pinnat materialeista,
+    käyttää `face_alti`-solmua labelin sijaan. Vahvistettu: failures=0.
+- [x] `landing_guidance_test`: menee nykyään läpi - todo-kohta vanhentunut.
+- [x] Auditointi osa 2: pääosa kohteista oli jo korjattu MISSION_PLAYABLE-dokumenttiin
+  (ks. merkintä yllä).
+- [x] `PROJECT_STATUS_NOW.md`: korjattu yliväitteet - päiväys/build, laskeutuminen TOIMII -> OSITTAIN,
+  olematon `campain.go goodfown` poistettu, "Ei yhtään" rajattu yksikkösarjaan, T0.1 merkitty
+  määrittelemättömäksi.
+- [x] `dokumentaatio.txt` generoitu uudelleen (`tools/rebuild_dokumentaatio.py`): 168 lähdettä, 1,64 MB.
+- [ ] MISN-11A / E2 --log-ajot käynnissä (tmp/sprint_20261220/).
 
 - [x] 3D-ohjaamo laajennettu DOS-moduuleilla: ALT/KTS-analogimittarit, ICP/UFC-näyttö ja ANN-varoituspaneeli (`f16_3d_cockpit.gd`). `AnalogDial`-asteikko korjattu: kierto ala-vasemmalta huipun kautta ala-oikealle (aukko alhaalla) ja kello mahtuu viewporttiin. Testi kattaa uudet solmut + 9 framebufferia.
 - [x] Photo-ohjaamo: paneeliin aidot läpinäkyvät reiät (`gen_f16_panel.py` RGBA) ja live-mittarit upotettu paneelin TAAKSE (priority 60 < 100, syvyyskompensointi). Face–hole-ero 0,0 px (`game/tools/photo_layout_probe.gd`). HUD-lasi prioriteetilla 110 näkyy paneelin päällä (oli piilossa, max priority 127). Instrumenttieditori ei photo-tilassa ohita rei'itystä. `StoresDisplay`-laskurit eivät enää valu viewportin ulkopuolelle (oikealle tasaus ilman leveyttä).

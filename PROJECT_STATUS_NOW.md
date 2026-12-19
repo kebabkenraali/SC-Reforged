@@ -1,7 +1,7 @@
 # PROJECT_STATUS_NOW
 
-**Päivä:** 6.12.2026
-**Build:** lähdeversio `ea193c4` + työpuun muutokset (ei commitoitu)
+**Päivä:** 20.12.2026
+**Build:** `6afb3be` + työpuun muutokset (2026-12-20)
 **Arviointitapa:** koodilukemat + `Aja_Testit.ps1` -ajot (headless). Visuaalista
 pelaamista ei voitu tehdä tässä ympäristössä, joten ulkonäköön liittyvät kohdat
 merkitään varovasti. Skaala: TOIMII / OSITTAIN / PUUTTUU / RIKKI.
@@ -13,7 +13,7 @@ merkitään varovasti. Skaala: TOIMII / OSITTAIN / PUUTTUU / RIKKI.
 | 1 | Päävalikko toimii | TOIMII | `main_menu.gd` (New / Continue campaign) kytketty `main.gd`:ssä (rivit 388–391). Ei omaa automaattitestiä. |
 | 2 | Uuden pelin aloitus toimii | TOIMII | `campaign_test`: stage 0 avaa hangaarin (screen 11), rahat 4850 k$, musiikki 0. |
 | 3 | Wildcat Base toimii | OSITTAIN | `base_screen.gd` renderöi alkuperäiset ruudut ja hotspotit, mutta koko ketju on testattu vain vale-hostilla (`FakeHost`), ei oikealla BaseScreen-UI:lla. |
-| 4 | Selim's toimii | TOIMII | Alkuperäisdata sisältää Selim's-siirtymät: keskustelu 42 ("I'm supposed to go to Selim's"), 232 ("Selim's is where the missions are!") ja fixerin sopimustarjous 202 ("The job pays three million", Learjet-intercept). Selim's-järjestelmä on toteutettu ja testattu oikealla UI:lla (`selims_contract_test`); konversaatio ja hyväksyntä toimivat campain.go:n goodfown kautta. |
+| 4 | Selim's toimii | TOIMII | Alkuperäisdata sisältää Selim's-siirtymät: keskustelu 42 ("I'm supposed to go to Selim's"), 232 ("Selim's is where the missions are!") ja fixerin sopimustarjous 202 ("The job pays three million", Learjet-intercept). Selim's-järjestelmä on toteutettu ja testattu oikealla UI:lla (`selims_contract_test`); konversaatio ja hyväksyntä toimivat. [2026-12-20: poistettu väite `campain.go:n goodfown` -kutsusta; sellaista funktiota ei ole olemassa (audit 2026-12-16).] |
 | 5 | Mission tarjous näkyy | TOIMII | Fly Mission -hotspot (0c) + briefing-keskustelu 11 ennen lentoa (`campaign_test`). |
 | 6 | Tehtävän hyväksyminen toimii | TOIMII | Hotspotin aktivointi; kyllä/ei-ehdot 0x14/0x15 testattu (`campaign_test`). |
 | 7 | Briefing toimii | TOIMII | Keskustelu + jäsennelty briefing-näyttö (`briefing_screen.gd`, testattu `briefing_screen_test`): nimi, alue, NAV-reitti etäisyyksineen, **piirretty reittikartta**, vastustaja, omat joukot, siipimies, MSGS-viestit, jatka/hylkää. Palkkio/bonus -näyttö säilytetään debrief-vaiheessa; alkuperäinen laskee ne lennon aikana (VM-rekisteri 1) ja ne näytetään debriefissä. Testi vahvistaa näytön toimivuuden. |
@@ -22,15 +22,15 @@ merkitään varovasti. Skaala: TOIMII / OSITTAIN / PUUTTUU / RIKKI.
 | 10 | HUD toimii | TOIMII | `hud_layout_test`, `hud_attachment_test`, `camera_view_test`: 0 vikaa. |
 | 11 | Tutka toimii | TOIMII | `cockpit_systems_test`: AIR/GROUND-moodi, zoom 10/20/40/80 km, kontaktit. RWR yhdistetty samaan pyöreään näyttöön (uhkat timantteina); erillinen toinen tutkanäyttö poistettu. |
 | 12 | Tavoitteen seuranta toimii | TOIMII | Mission-VM + success-flag; `mission_end_to_end_test` kaikki tehtävät (staattinen dataketjutarkistus, ei lento). Lentotodiste vaihtelee tehtäväkohtaisesti (ks. `docs/MISSION_PLAYABLE_PIPELINE_ANALYSIS_2026-12-14.md`). |
-| 13 | Laskeutuminen toimii | TOIMII | Loppulähestyminen laskee kiitotielle autopilotilla (Hull 100 %) ja `landing_guidance_test` on nyt 0 vikaa: pelaajan A2 päättyy kosketuksessa SPOT:iin eikä käytä NPC-taksia; taksaus koskee enää kuljetuskoneita. Käsin laskeutumista ei ole vielä dokumentoitu (manuaalitesti 15.12.). [PÄIVITETTY 2026-12-16: mitattu touchdown 1A:ssa ~1068 m kynnyspisteen jälkeen (kiitotie 702 m) - SPOT-kosketus on alkuperäisen mukaista (REA 2026-12-16), mutta ei kiitotielle; useat tehtävät eivät laskeudu lainkaan (ks. todo.md autoland-klusteri).] |
+| 13 | Laskeutuminen toimii | OSITTAIN | Loppulähestyminen laskee kiitotielle autopilotilla (Hull 100 %) ja `landing_guidance_test` on 0 vikaa: pelaajan A2 päättyy kosketuksessa SPOT:iin eikä käytä NPC-taksia; taksaus koskee enää kuljetuskoneita. Käsin laskeutumista ei ole dokumentoitu (manuaalitesti 15.12.). [PÄIVITETTY 2026-12-16: mitattu touchdown 1A:ssa ~1068 m kynnyspisteen jälkeen (kiitotie 702 m) - SPOT-kosketus on alkuperäisen mukaista (REA 2026-12-16), mutta ei kiitotielle; useat tehtävät eivät laskeudu lainkaan (ks. todo.md autoland-klusteri).] [2026-12-20: otsikko vaihdettu TOIMII -> OSITTAIN, koska rivin oma sulku osoittaa, ettei laskeutuminen toimi yleisesti.] |
 | 14 | Debriefing toimii | TOIMII | `debrief.gd` + `campaign_report`; tulokset, palkkio ja tappiot kirjataan kampanjaan. |
 | 15 | Rahajärjestelmä toimii | TOIMII | `campaign_test`: kassa, yleiskulut, ostokset, katalogi, kirjanpito, maksu ja tappiot. |
 | 16 | Tallennus toimii | TOIMII | `campaign_test`: save/load-kierros säilyttää vaiheen, liput ja rahat. |
 
 ## Tunnetut avoimet viat (koko testisarja)
 
-**Ei yhtään.** Koko yksikkösarja + loppulähestyminen + täysi MISN-1A-lento menevät läpi
-(0 vikaa). [2026-12-16: koskee yksikkösarjaa - tehtäväkohtaisia avoimia vikoja on (autoland-klusteri,
+**Ei yhtään yksikkösarjassa.** Koko yksikkösarja + loppulähestyminen + täysi MISN-1A-lento menevät läpi
+(0 vikaa; vahvistettu 2026-12-20: `Aja_Testit.ps1 -Taydet 0` = 0 vikaa). [2026-12-16: koskee yksikkösarjaa - tehtäväkohtaisia avoimia vikoja on (autoland-klusteri,
 6D:n jahtaus, SAM/ohjusletaalisuus); ks. todo.md.] Aiemmat viat korjattiin:
 - `landing_guidance_test`: pelaajan A2 päättyy kosketuksessa SPOT:iin, NPC-taksaus vain kuljetuksille.
 - `autopilot_route_priority_test` / `autopilot_pullup_test`: `_nearest_live_ground_target`
@@ -39,7 +39,7 @@ merkitään varovasti. Skaala: TOIMII / OSITTAIN / PUUTTUU / RIKKI.
 
 ## Portin tila
 
-EPIC 0 / T0.1 on valmis (tämä tiedosto). EPIC 1:n osia on jo toteutettu:
+EPIC 0 / T0.1 on valmis (tämä tiedosto). [2026-12-20: "T0.1" ei ole määritelty missään dokumentissa (audit 2026-12-16) - tarkoittanee tätä statusdokumenttia; merkintä tulkinnanvarainen.] EPIC 1:n osia on jo toteutettu:
 briefing-näyttö (`briefing_screen.gd`, testattu) ja pelaajan laskeutumisketju on korjattu.
 Aiemmin avoin kohta: **Selim'sin sopimusesityksen esitys ja hyväksynnän varmistus oikealla UI:lla** (todettu toimivaksi testien kautta).
 

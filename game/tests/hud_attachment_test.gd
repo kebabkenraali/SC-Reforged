@@ -62,11 +62,13 @@ func _initialize() -> void:
 		failures += 1
 	var altitude_material := (inst.get_node("face_alti").material_override as StandardMaterial3D)
 	var speed_material := (inst.get_node("face_speed").material_override as StandardMaterial3D)
+	# alti_label/speed_label were removed 2026-12-19: AnalogDial draws the
+	# numbers itself over the original ALTI/AIRS face, so only the live
+	# viewport textures are checked here.
 	if inst.altitude_viewport == null or inst.speed_viewport == null \
+		or altitude_material == null or speed_material == null \
 		or altitude_material.albedo_texture != inst.altitude_viewport.get_texture() \
-		or speed_material.albedo_texture != inst.speed_viewport.get_texture() \
-		or inst.alti_label.render_priority <= altitude_material.render_priority \
-		or inst.speed_label.render_priority <= speed_material.render_priority:
+		or speed_material.albedo_texture != inst.speed_viewport.get_texture():
 		print("FAIL ALT/KTS gauge faces are not rendered")
 		failures += 1
 	var hud_base: Vector3 = inst._pos(Vector3(5.9, 3.0, 0.065))
@@ -84,7 +86,7 @@ func _initialize() -> void:
 	var before_cam: Transform3D = f.rig.camera.global_transform
 	var inv: Transform3D = f.player.global_transform.affine_inverse()
 	var before_pos: Vector3 = inv * inst.quads[0].global_position
-	var before_label: Vector3 = inv * inst.alti_label.global_position
+	var before_label: Vector3 = inv * inst.get_node("face_alti").global_position
 	f.rig._pit_aim.x = 25.0
 	f.rig._pit_aim_sm.x = 25.0   # smoothed value actually used by the camera
 	await process_frame
@@ -92,7 +94,7 @@ func _initialize() -> void:
 	var after_cam: Transform3D = f.rig.camera.global_transform
 	inv = f.player.global_transform.affine_inverse()
 	var after_pos: Vector3 = inv * inst.quads[0].global_position
-	var after_label: Vector3 = inv * inst.alti_label.global_position
+	var after_label: Vector3 = inv * inst.get_node("face_alti").global_position
 	if before_cam.basis.x.distance_to(after_cam.basis.x) < 0.01:
 		print("FAIL camera did not turn")
 		failures += 1
@@ -100,7 +102,7 @@ func _initialize() -> void:
 		print("FAIL gauge moved with the head")
 		failures += 1
 	if before_label.distance_to(after_label) > 0.01:
-		print("FAIL HUD label moved with the head")
+		print("FAIL ALT gauge face moved with the head")
 		failures += 1
 
 	f.free()
