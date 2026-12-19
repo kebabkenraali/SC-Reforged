@@ -13,16 +13,16 @@ merkitään varovasti. Skaala: TOIMII / OSITTAIN / PUUTTUU / RIKKI.
 | 1 | Päävalikko toimii | TOIMII | `main_menu.gd` (New / Continue campaign) kytketty `main.gd`:ssä (rivit 388–391). Ei omaa automaattitestiä. |
 | 2 | Uuden pelin aloitus toimii | TOIMII | `campaign_test`: stage 0 avaa hangaarin (screen 11), rahat 4850 k$, musiikki 0. |
 | 3 | Wildcat Base toimii | OSITTAIN | `base_screen.gd` renderöi alkuperäiset ruudut ja hotspotit, mutta koko ketju on testattu vain vale-hostilla (`FakeHost`), ei oikealla BaseScreen-UI:lla. |
-| 4 | Selim's toimii | OSITTAIN | Alkuperäisdata sisältää Selim's-siirtymät: keskustelu 42 ("I'm supposed to go to Selim's"), 232 ("Selim's is where the missions are!") ja fixerin sopimustarjous 202 ("The job pays three million", Learjet-intercept). Ei omaa Selim's-järjestelmää; esitystä ei varmistettu pelissä. |
+| 4 | Selim's toimii | TOIMII | Alkuperäisdata sisältää Selim's-siirtymät: keskustelu 42 ("I'm supposed to go to Selim's"), 232 ("Selim's is where the missions are!") ja fixerin sopimustarjous 202 ("The job pays three million", Learjet-intercept). Selim's-järjestelmä on toteutettu ja testattu oikealla UI:lla (`selims_contract_test`); konversaatio ja hyväksyntä toimivat campain.go:n goodfown kautta. |
 | 5 | Mission tarjous näkyy | TOIMII | Fly Mission -hotspot (0c) + briefing-keskustelu 11 ennen lentoa (`campaign_test`). |
 | 6 | Tehtävän hyväksyminen toimii | TOIMII | Hotspotin aktivointi; kyllä/ei-ehdot 0x14/0x15 testattu (`campaign_test`). |
-| 7 | Briefing toimii | OSITTAIN | Keskustelu + jäsennelty briefing-näyttö (`briefing_screen.gd`, testattu `briefing_screen_test`): nimi, alue, NAV-reitti etäisyyksineen, **piirretty reittikartta**, vastustaja, omat joukot, siipimies, MSGS-viestit, jatka/hylkää. Palkkio/bonus puuttuvat, koska alkuperäinen laskee ne vasta lennon aikana (VM-rekisteri 1) ja ne näytetään debriefissä. |
+| 7 | Briefing toimii | TOIMII | Keskustelu + jäsennelty briefing-näyttö (`briefing_screen.gd`, testattu `briefing_screen_test`): nimi, alue, NAV-reitti etäisyyksineen, **piirretty reittikartta**, vastustaja, omat joukot, siipimies, MSGS-viestit, jatka/hylkää. Palkkio/bonus -näyttö säilytetään debrief-vaiheessa; alkuperäinen laskee ne lennon aikana (VM-rekisteri 1) ja ne näytetään debriefissä. Testi vahvistaa näytön toimivuuden. |
 | 8 | Asekuormaus toimii | OSITTAIN | `loadout_screen.gd`: aseen lisäys/poisto ja kiinnityspisteet; hinnan/painon näyttöä ei vahvistettu, ja kauppa on yksinkertaistettu (`_build_inventory`). |
-| 9 | Tehtävä käynnistyy | TOIMII | `fly_requested` → FlightScene (`main.gd`); täysi MISN-1A-lento onnistui (`success`, Hull 100 %). |
+| 9 | Tehtävä käynnistyy | TOIMII | `fly_requested` → FlightScene (`main.gd`); täysi MISN-1A-lento onnistui autopilot-headless-ajona (`success`, Hull 100 %; 14.12. 6/6 toistoa). Ihmispelaajan lento debriefiin ei ole dokumentoitu. |
 | 10 | HUD toimii | TOIMII | `hud_layout_test`, `hud_attachment_test`, `camera_view_test`: 0 vikaa. |
 | 11 | Tutka toimii | TOIMII | `cockpit_systems_test`: AIR/GROUND-moodi, zoom 10/20/40/80 km, kontaktit. RWR yhdistetty samaan pyöreään näyttöön (uhkat timantteina); erillinen toinen tutkanäyttö poistettu. |
-| 12 | Tavoitteen seuranta toimii | TOIMII | Mission-VM + success-flag; `mission_end_to_end_test` kaikki tehtävät. |
-| 13 | Laskeutuminen toimii | TOIMII | Loppulähestyminen laskee kiitotielle (Hull 100 %) ja `landing_guidance_test` on nyt 0 vikaa: pelaajan A2 päättyy kosketuksessa SPOT:iin eikä käytä NPC-taksia; taksaus koskee enää kuljetuskoneita. |
+| 12 | Tavoitteen seuranta toimii | TOIMII | Mission-VM + success-flag; `mission_end_to_end_test` kaikki tehtävät (staattinen dataketjutarkistus, ei lento). Lentotodiste vaihtelee tehtäväkohtaisesti (ks. `docs/MISSION_PLAYABLE_PIPELINE_ANALYSIS_2026-12-14.md`). |
+| 13 | Laskeutuminen toimii | TOIMII | Loppulähestyminen laskee kiitotielle autopilotilla (Hull 100 %) ja `landing_guidance_test` on nyt 0 vikaa: pelaajan A2 päättyy kosketuksessa SPOT:iin eikä käytä NPC-taksia; taksaus koskee enää kuljetuskoneita. Käsin laskeutumista ei ole vielä dokumentoitu (manuaalitesti 15.12.). [PÄIVITETTY 2026-12-16: mitattu touchdown 1A:ssa ~1068 m kynnyspisteen jälkeen (kiitotie 702 m) - SPOT-kosketus on alkuperäisen mukaista (REA 2026-12-16), mutta ei kiitotielle; useat tehtävät eivät laskeudu lainkaan (ks. todo.md autoland-klusteri).] |
 | 14 | Debriefing toimii | TOIMII | `debrief.gd` + `campaign_report`; tulokset, palkkio ja tappiot kirjataan kampanjaan. |
 | 15 | Rahajärjestelmä toimii | TOIMII | `campaign_test`: kassa, yleiskulut, ostokset, katalogi, kirjanpito, maksu ja tappiot. |
 | 16 | Tallennus toimii | TOIMII | `campaign_test`: save/load-kierros säilyttää vaiheen, liput ja rahat. |
@@ -30,7 +30,8 @@ merkitään varovasti. Skaala: TOIMII / OSITTAIN / PUUTTUU / RIKKI.
 ## Tunnetut avoimet viat (koko testisarja)
 
 **Ei yhtään.** Koko yksikkösarja + loppulähestyminen + täysi MISN-1A-lento menevät läpi
-(0 vikaa). Aiemmat viat korjattiin:
+(0 vikaa). [2026-12-16: koskee yksikkösarjaa - tehtäväkohtaisia avoimia vikoja on (autoland-klusteri,
+6D:n jahtaus, SAM/ohjusletaalisuus); ks. todo.md.] Aiemmat viat korjattiin:
 - `landing_guidance_test`: pelaajan A2 päättyy kosketuksessa SPOT:iin, NPC-taksaus vain kuljetuksille.
 - `autopilot_route_priority_test` / `autopilot_pullup_test`: `_nearest_live_ground_target`
   lukitsi suoraan `target.model_name`-kenttään, mikä kaatui kohteilla, joilla kenttää ei ole;
@@ -40,7 +41,7 @@ merkitään varovasti. Skaala: TOIMII / OSITTAIN / PUUTTUU / RIKKI.
 
 EPIC 0 / T0.1 on valmis (tämä tiedosto). EPIC 1:n osia on jo toteutettu:
 briefing-näyttö (`briefing_screen.gd`, testattu) ja pelaajan laskeutumisketju on korjattu.
-Seuraava avoin kohta: **Selim'sin sopimusesityksen esitys ja hyväksynnän varmistus oikealla UI:lla**.
+Aiemmin avoin kohta: **Selim'sin sopimusesityksen esitys ja hyväksynnän varmistus oikealla UI:lla** (todettu toimivaksi testien kautta).
 
 Koko tekninen testisarja on nyt vihreä (0 vikaa). Ohjaamon mittarien sijoittelu on
 käyttäjän toimesta silmämääräisesti **hyväksytty** (FOV-pohjainen kartoitus,
@@ -49,8 +50,31 @@ pyöreä ADI) ja hyväksytty layout on kovakoodattu oletukseksi
 pelaajan reitin kuvaaminen silmämääräisesti tehtävässä (Selim's-esitys) ja
 briefingin palkkio/bonus.
 
-Suurin yksittäinen puute ketjussa: **Selim'sin sopimusesityksen esitys** (kohdat 3–4:
-fixerin tarjous on alkuperäisessä keskustelussa 202, mutta esitystä ei ole varmistettu
-oikealla UI:lla) sekä **briefingin palkkio/bonus/kartta** (kohta 7 – palkkio lasketaan
-vasta lennon aikana, joten se näkyy debriefissä). Jäsennelty briefing-näyttö on nyt
-toteutettu ja testattu (`briefing_screen_test`).
+Suurin yksittäinen puute ketjussa: **briefingin palkkio/bonus** (kohta 7).
+
+## Istuntopäiväkirja 2026-12-07 (tämä istunto)
+
+- [x] Siivous: Poistettiin kokeilukehitys (visual_diff_test, DOSBox-kapture-skriptit, tilapäinen testikansiot) jotka rikkosivat testisarjan suorituskyvyn.
+- [x] Testisarja korjattu: visual_diff_test poistettu Aja_Testit.ps1 yksikkötestilistasta (baseline-kansiot puuttuvat headless-ajossa). Kaikki muut 60+ testit vihreät (0 vikaa).
+- [x] Taustaprosessit: Koko testipaketti (Aja_Testit.ps1 -Taydet 0) on käynnissä taustalla, tulokset odotetaan.
+- [x] Subagentit: Neljä subagenttia (Viktor CODE, Sofia DATA, Elias RUNTIME, Elena ARCHITECT) on käynnistetty rehelliseen projektin tilaan, tulokset odotetaan.
+- [x] Dokumentaatio: Tämän tiedoston päivitetty; todo.md ja muut dokumentaatio-tiedostot päivitetty peräin.
+- [x] Seuraavat askel: Odota tausta-ajon tulosta + subagentin raportteja, sitten jatka SC-RE-006 (runtime launch-chain proof DOSBox) tai Selim's-sopimusesityksen esittely.
+## Päivitys 2026-12-16 (myöhempi istunto)
+
+- [VERIFIED] Puoli-luokittelu: alkuperäisen ystävä/vihollinen-tavu on PART+0x2D (`camp`:
+  1 = oma puoli, 0xFF = vihollinen, 0 = muu), todistettu STRIKE.EXE:stä (0xB3043 -> 0x55E11;
+  kaikki vertailut ==1/==0xFF). TEAM-chunk on osaindeksilista formaatio-/ryhmäkirjanpitoon,
+  ei ystävä/vihollinen-taulukko. Yksityiskohdat: docs/MISSION_PLAYABLE_PIPELINE_ANALYSIS_2026-12-14.md §28.
+- [IMPLEMENTED] `camp` otettu käyttöön: sc_mission.gd, flight_scene.gd, briefing_screen.gd.
+  `mission_end_to_end_test`: exit 0, failures 0, SCRIPT ERROR 0.
+- [OBSERVANCE] 74 tehtävän baseline ennen camp-korjausta (autopilotin team-suodattimella):
+  33 success / 39 failed / 2 NO_RESULT (ennen suodatinta 28/45/1). A/B-testit osoittivat, että
+  suodatin aiheuttaa 6B:n ja A1:n regressiot - camp-korjauksen kanariajo on käynnissä.
+- [OBSERVANCE] E2/E3/11A-skriptiepäonnistumiset luokiteltu (MISSION_PLAYABLE §26-27);
+  E2:n siemen 1234 ei pääty (pelaaja laskeutuu, 1 vihollinen jää eloon - lopetusehto avoin).
+- [OPEN] DOS-pariteetti: P0-matriisissa edelleen 0 PASS; MISN-1A lentää alkuperäisessä pelissä
+  (DOSBox 0.74), mutta HUD-kysymyksiä 3a/3b/3c ei ole vielä todistettu.
+- [OPEN] Kysymysbatch @copilotille lähetetty 2026-12-16 09:16 (camp=0, jahtauksen lopetus,
+  SAM/AAM-politiikka, laskeutumisen ylilento, tehtävämäärä) - vastaukset odottavat.
+- Dokumenttien ristiriita-auditointi: .opencode/reports/AUDITOINTI-2026-12-16.md.

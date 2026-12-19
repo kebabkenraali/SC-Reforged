@@ -44,8 +44,20 @@ func _initialize() -> void:
 	flight.autopilot = true
 	flight.autopilot_land = false
 	flight._ap_debug = ""
+	# P0.1 (flight_scene.gd _autopilot): route complete with ground targets
+	# still alive must NOT hand over to landing - direct MISN-1C flights
+	# landed "incomplete" with 0 ground kills that way. The ground attack
+	# engages instead, even from 60 km (the approach flight).
+	flight._ap_gtgt = null
 	flight._autopilot()
-	_check("route completion hands off despite remaining ground targets", not flight.autopilot)
+	_check("route completion engages ground attack while targets remain (P0.1)",
+		flight.autopilot and flight._ap_gtgt == target)
+	# With no targets left the handoff to landing still happens.
+	flight.targets = []
+	flight._ap_gtgt = null
+	flight.autopilot = true
+	flight._autopilot()
+	_check("route completion with no targets hands off to landing", not flight.autopilot)
 
 	flight.free()
 	fixture_root.free()

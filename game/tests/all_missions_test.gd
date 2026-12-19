@@ -22,22 +22,26 @@ func _initialize() -> void:
 		if not ok:
 			failures += 1
 		# The mission's aircraft are the original PART data: every spawned
-		# enemy must be an aircraft whose original model and side come from
-		# the mission (FOE marking), allies likewise (FRIEND marking).
+		# enemy must be an aircraft whose original model comes from the
+		# mission and whose allegiance differs from the player's. Allegiance
+		# is the camp byte (+0x2D), not the side byte - the side byte is not a
+		# friend/foe flag (MISSION_PLAYABLE_PIPELINE_ANALYSIS §28).
+		var player_camp: int = int(f.mission.player_part().get("camp", 1))
 		for e in f.enemies:
 			var k: String = e.model_name.get_file().get_basename()
 			var orig: String = e.get_meta("part_model", "")
-			var side: int = e.get_meta("part_side", -1)
+			var camp: int = int(e.get_meta("part_camp", -1))
 			var ok_m: bool = e.has_meta("part_model") and orig != "" \
-					and side != f.mission.player_part().side and k == orig
+					and camp != player_camp and k == orig
 			if not ok_m:
-				print("FAIL %s: enemy '%s' side=%s original_part='%s'" % [m.file.get_file(), k, side, orig])
+				print("FAIL %s: enemy '%s' camp=%s (player %s) original_part='%s'" % [m.file.get_file(), k, camp, player_camp, orig])
 				failures += 1
 		for a in f.allies:
 			if a == f.player:
 				continue
-			if a.has_meta("part_model") and a.get_meta("part_side", -1) != f.mission.player_part().side:
-				print("FAIL %s: ally '%s' with enemy-side data" % [m.file.get_file(), a.model_name])
+			if a.has_meta("part_model") and int(a.get_meta("part_camp", -1)) != player_camp \
+					and not f._escort_ids.has(a.get_meta("part_id", -1)):
+				print("FAIL %s: ally '%s' with enemy-camp data" % [m.file.get_file(), a.model_name])
 				failures += 1
 		f.queue_free()
 		await process_frame

@@ -2,24 +2,31 @@
 ## No original dialogue is copied: only tags, model names, coordinates, flags
 ## and opcode numbers are written. Run:
 ##   Godot --headless --path game --script res://tools/mission_docs.gd
+##   [-- --dir=C:/path/to/install]
 extends SceneTree
 
 const OUT := "res://../docs/tehtavat"
-# Opcodes whose meaning is still open/partly open in docs/PROG_VM.md and
-# SUUNNITELMA.md. 0x97 is tracked separately because the docs disagree.
-# 0x09 is the action's extra-argument marker and 0x21 is "all of the next n
-# conditions", both decoded - they must not be listed as open opcodes.
-const OPEN_OPS := [0x24, 0x25, 0x2f, 0xa9, 0xb1, 0xb2, 0xb3,
-	0xb4, 0xb5, 0xb6, 0xb8, 0xb9, 0xbf]
+# Opcodes whose HOST semantics are still open in docs/PROG_VM.md. The VM
+# structure of every opcode is decoded and implemented (0x24/0x25/0x2f are
+# arithmetic, 0x97 is SPOT distance - all verified in docs/PROG_VM.md and
+# prog_coverage_test). Action handlers were decoded from the STRIKE.EXE
+# dispatcher (0x56499) on 2026-12-11: b3/b5 attack by part id, b4 flies to
+# SPOT, b1 links by part-array index. Still open: what distinguishes
+# a9/bf from a5 inside the entity method (all fetch a SPOT position; a9/bf
+# also store the spot id to entity+0x54). 0x09 (extra-arg marker) and
+# 0xa6 (route data) are decoded and must not be listed as open.
+const OPEN_OPS := [0xa9, 0xbf]
 const FLOWN := {
 	"MISN-1A": "5/5 17.11. + 1/1 24.11.",
 	"MISN-1B": "3/3 24.11.",
+	"MISN-1C": "13/13 (ks. docs/KPI_ACCEPTANCE.md)",
 }
 const TRANSPORTS := ["C130", "747", "L1011", "LEAR", "E3", "AWACS", "KC135", "CARGO"]
 const JETS := ["MIG", "MIRAGE", "SU27", "F16", "F15", "F18", "F22", "A10", "TORN",
 	"F-4", "F4", "F-104", "F104", "F-5", "F5", "MIG21", "SU-27"]
 
 var sc
+var _today := ""
 var campaign_files: Array = []
 var campaign_rows := PackedStringArray()
 var tactical_rows := PackedStringArray()
@@ -30,6 +37,10 @@ var made := 0
 func _initialize() -> void:
 	await process_frame
 	sc = root.get_node("SCData")
+	_today = Time.get_date_string_from_system()
+	for a in OS.get_cmdline_user_args() + OS.get_cmdline_args():
+		if String(a).begins_with("--dir="):
+			sc.mount(String(a).substr(6))
 	if not sc.is_mounted():
 		sc.auto_mount()
 	campaign_files = load("res://scripts/game/campaign.gd").mission_files()
@@ -38,7 +49,7 @@ func _initialize() -> void:
 	var header := [
 		"# Tehtävämääritykset",
 		"",
-		"Generoitu 24.11.2026 rakenteellisesta pelidatasta (`sc_mission.gd`, `prog_analyze.gd`,",
+		"Generoitu %s rakenteellisesta pelidatasta (`sc_mission.gd`, `prog_analyze.gd`," % _today,
 		"`all_missions_test`). Tiedostot eivät sisällä alkuperäistä vuoropuhelua eivätkä muuta",
 		"tekijänoikeuden alaista sisältöä. Täysi tapahtumaketju alkuperäisine repliikkeineen",
 		"syntyy paikallisesti `tools/mission_chain.gd`:llä `tmp/`-kansioon.",
@@ -57,8 +68,6 @@ func _initialize() -> void:
 		for op in OPEN_OPS:
 			if ops.has(op):
 				open_ops.append("0x%02X" % op)
-		if ops.has(0x97):
-			open_ops.append("0x97 (dokumenttiristiriita)")
 		var row := "| [%s](%s.md) | %s | %s | %d | %d | kyllä | %s | %s |" % [
 			tag, tag, kind, entry.area,
 			m.flight_nav_plan().size(), m.parts.size(),
@@ -113,7 +122,7 @@ func _write_mission(dir: String, tag: String, m, mtype: String, ops: Dictionary,
 	var out := PackedStringArray()
 	out.append("# %s – tehtävämääritys" % tag)
 	out.append("")
-	out.append("Automaattinen rakenteellinen tiivistelmä 24.11.2026. Lähde: pelaajan oman")
+	out.append("Automaattinen rakenteellinen tiivistelmä %s. Lähde: pelaajan oman" % _today)
 	out.append("asennuksen `MISSIONS/%s.IFF`. Ei alkuperäistä vuoropuhelua." % tag)
 	out.append("")
 	out.append("## Perustiedot")

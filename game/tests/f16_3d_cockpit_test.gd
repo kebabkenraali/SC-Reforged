@@ -37,10 +37,18 @@ func _initialize() -> void:
 		var names := []
 		for c in ins.get_children():
 			names.append(c.name)
-		for need in ["MFD_L", "MFD_R", "ADI", "WEAPONS", "lower_mask", "glareshield", "floor", "canopy_bow"]:
+		for need in ["MFD_L", "MFD_R", "ADI", "ALT", "KTS", "ICP", "ANN", "WEAPONS", "lower_mask", "glareshield", "floor", "canopy_bow"]:
 			_check("has " + need, names.has(need))
 		_check("left MFD contains the radar circle", ins.mfd_l_ui.kind == "radar")
 		_check("right MFD retains navigation data", ins.mfd_r_ui.kind == "nav")
+		# DOS-parity modules: analog standby gauges, ICP/UFC and the ANN panel,
+		# each with its own live framebuffer.
+		_check("ALT analog gauge is live", ins.alt_ui != null and ins.alt_vp != null
+			and ins.alt_ui.maximum == 50000.0)
+		_check("KTS analog gauge is live", ins.spd_ui != null and ins.spd_vp != null
+			and ins.spd_ui.maximum == 800.0)
+		_check("ICP/UFC screen is live", ins.icp_ui != null and ins.icp_vp != null)
+		_check("ANN warning panel is live", ins.ann_ui != null and ins.ann_vp != null)
 		var adi_bezel: MeshInstance3D = ins.get_node("bezel_ADI")
 		var left_bezel: MeshInstance3D = ins.get_node("bezel_MFD_L")
 		var right_bezel: MeshInstance3D = ins.get_node("bezel_MFD_R")
@@ -56,7 +64,7 @@ func _initialize() -> void:
 		for c in ins.get_children():
 			if c is SubViewport:
 				vps += 1
-		_check("live framebuffers (MFD x2, ADI, weapons, HUD)", vps >= 5, str(vps))
+		_check("live framebuffers (MFD x2, ADI, ALT, KTS, ICP, ANN, weapons, HUD)", vps >= 9, str(vps))
 		f.rig.mode = 2
 		await process_frame
 		await physics_frame
@@ -165,6 +173,41 @@ func _initialize() -> void:
 	_check("photo cockpit texture creates its shell", p.photo_shell != null
 		and p.photo_shell.get_child_count() > 0)
 	_check("photo shell is attached to the camera rig", p.rig.cockpit_shell == p.photo_shell)
+	var pins = p.cockpit_instruments
+	var photo_panel: MeshInstance3D = p.photo_shell.get_child(0)
+	var panel_z: float = photo_panel.position.z
+	var panel_prio: int = (photo_panel.material_override as StandardMaterial3D).render_priority
+	# Physical embedding: every live module sits BEHIND the panel plane and is
+	# drawn before it, visible only through the panel's transparent cut-outs.
+	var embedded := true
+	var aspects_ok := true
+	for key in ["raws", "alti", "speed", "mfd_l", "mfd_r", "comm", "mwarn"]:
+		var face: MeshInstance3D = pins.get_node_or_null("face_" + key)
+		if face == null or face.position.z >= panel_z:
+			embedded = false
+			continue
+		if (face.material_override as StandardMaterial3D).render_priority >= panel_prio:
+			embedded = false
+		# Native framebuffer aspect: the module must not be stretched.
+		var q: QuadMesh = face.mesh
+		var ws := Vector2(q.size.x * face.scale.x, q.size.y * face.scale.y)
+		var want := {"raws": 1.0, "alti": 1.0, "speed": 1.0, "mfd_l": 1.0,
+			"mfd_r": 1.0, "comm": 512.0 / 160.0, "mwarn": 640.0 / 160.0}
+		if absf(ws.x / ws.y - float(want[key])) > 0.05:
+			aspects_ok = false
+	_check("photo modules are physically recessed behind the panel", embedded)
+	_check("photo modules keep their framebuffer aspect (no stretch)", aspects_ok)
+	_check("photo HUD glass draws above the panel",
+		(pins.hud_quad.material_override as StandardMaterial3D).render_priority > panel_prio)
+	# The panel texture carries real cut-outs: alpha 0 at an MFD centre.
+	var tex: Texture2D = (photo_panel.material_override as StandardMaterial3D).albedo_texture
+	var img: Image = tex.get_image()
+	var mfd: Dictionary = pins.PHOTO["mfd_l"]
+	var px := int(mfd.pos.x * img.get_width())
+	var py := int(mfd.pos.y * img.get_height())
+	_check("panel texture has a transparent cut-out at the MFD rect",
+		img != null and img.get_pixel(px, py).a < 0.05,
+		"alpha=%.2f" % img.get_pixel(px, py).a)
 	p.free()
 	await process_frame
 

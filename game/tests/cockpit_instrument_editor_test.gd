@@ -41,7 +41,13 @@ func _initialize() -> void:
 	# SceneTree._initialize can run before automatic child-ready ordering;
 	# make the standalone test deterministic. In-game _ready is automatic.
 	editor._ready()
-	editor.setup(root)
+	editor.setup(root, "f16")
+	_check("layout keys are aircraft-scoped", editor._key_for(speed).begins_with("f16/"), editor._key_for(speed))
+	# Legacy shared layout (saved before the per-aircraft split) still resolves.
+	editor._saved_layout = {"CockpitInstrumentEditorTestRoot/speed": {"pos": [9.0, 9.0, 9.0], "scale": [1.0, 1.0, 1.0]}}
+	var legacy = editor._saved_entry("f16/CockpitInstrumentEditorTestRoot/speed")
+	_check("legacy shared layout still resolves", legacy is Dictionary and legacy["pos"] == [9.0, 9.0, 9.0], str(legacy))
+	editor._saved_layout = {}
 
 	_check("num5 opens", editor.handle_input(_key(KEY_5)) and editor.active)
 	_check("instruments collected", editor.instruments.size() == 2, str(editor.instruments.size()))

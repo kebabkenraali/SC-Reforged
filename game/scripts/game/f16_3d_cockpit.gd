@@ -22,13 +22,13 @@ const SCREEN_BG := Color(0.004, 0.035, 0.020)
 const CLEAN_VIEW_OFFSET := Vector3(0.0, -0.75, 4.0)
 const CLEAN_VIEW_INSTRUMENTS := [
 	"ADI", "bezel_ADI", "MFD_L", "bezel_MFD_L", "MFD_R", "bezel_MFD_R",
-	"WEAPONS", "bezel_WEAPONS", "comm", "warning",
+	"WEAPONS", "bezel_WEAPONS", "ALT", "KTS", "ICP", "ANN", "comm", "warning",
 ]
 
 # --- 2D screen widgets -------------------------------------------------------
 
 class MfdScreen extends Control:
-	var kind: String = "stores"          # "stores" | "radar"
+	var kind: String = "stores"          # "stores" | "radar" | "nav"
 	var weapons: Array[Dictionary] = []
 	var selected: String = ""
 	var blips: Array[Vector2] = []
@@ -122,7 +122,165 @@ class MfdScreen extends Control:
 		_txt(Vector2(14, h - 54), "SPD %5d kt" % airspeed, 20, AMBER)
 
 
-## Weapons on the lower-left console: each store gets its own drawn icon.
+## Analog gauge (standby ALT/KTS) ---------------------------------------------
+
+class AnalogDial extends Control:
+	var caption: String = ""
+	var value: float = 0.0
+	var maximum: float = 100.0
+	var major_tick: float = 10.0
+	var minor_tick: float = 2.0
+	var needle_color: Color = AMBER
+	var dial_color: Color = Color(0.02, 0.08, 0.04)
+
+	func _draw() -> void:
+		var cx := size.x * 0.5
+		var cy := size.y * 0.55
+		var r := minf(size.x, size.y) * 0.40
+		draw_rect(Rect2(0, 0, size.x, size.y), dial_color)
+		# Gauge sweep: lower-left (135 deg) through the top to lower-right (45
+		# deg) - the classic dial with its gap at the bottom.
+		draw_arc(Vector2(cx, cy), r, deg_to_rad(135.0), deg_to_rad(405.0), 128, Color(0.05, 0.18, 0.10), 3.0)
+		draw_arc(Vector2(cx, cy), r * 0.92, deg_to_rad(135.0), deg_to_rad(405.0), 128, Color(0.03, 0.12, 0.06), 1.5)
+		# Ticks and numbers
+		for i in range(int(maximum / major_tick) + 1):
+			var v: float = i * major_tick
+			if v > maximum:
+				break
+			var ang: float = deg_to_rad(135.0 + (v / maximum) * 270.0)
+			var r1: float = r * 0.78
+			var r2: float = r * 0.92
+			draw_line(Vector2(cx + cos(ang) * r1, cy + sin(ang) * r1),
+				Vector2(cx + cos(ang) * r2, cy + sin(ang) * r2), GREEN, 2.0)
+			var tx := cx + cos(ang) * r * 0.62
+			var ty := cy + sin(ang) * r * 0.62
+			_txt(Vector2(tx - 12, ty + 5), "%d" % v, 12, GREEN)
+		for i in range(int(maximum / minor_tick) + 1):
+			var v: float = i * minor_tick
+			if v > maximum or fmod(v, major_tick) == 0:
+				continue
+			var ang: float = deg_to_rad(135.0 + (v / maximum) * 270.0)
+			var r1: float = r * 0.84
+			var r2: float = r * 0.92
+			draw_line(Vector2(cx + cos(ang) * r1, cy + sin(ang) * r1),
+				Vector2(cx + cos(ang) * r2, cy + sin(ang) * r2), Color(0.15, 0.50, 0.25), 1.0)
+		# Needle
+		var needle_ang: float = deg_to_rad(135.0 + clampf(value / maximum, 0.0, 1.0) * 270.0)
+		draw_line(Vector2(cx, cy), Vector2(cx + cos(needle_ang) * r * 0.72, cy + sin(needle_ang) * r * 0.72), needle_color, 3.0)
+		draw_circle(Vector2(cx, cy), 4.0, needle_color)
+		# Caption
+		_txt(Vector2(cx - 28, cy + r * 0.45), caption, 18, GREEN)
+
+	func _txt(p: Vector2, s: String, sz: int, c: Color) -> void:
+		draw_string(ThemeDB.fallback_font, p, s, 0, -1, sz, c)
+
+
+## ICP / UFC ------------------------------------------------------------------
+
+class IcpScreen extends Control:
+	var page := "COM"
+	var message := ""
+	var waypoint := ""
+	var distance_nm := 0.0
+	var bearing_deg := 0.0
+	var radio_lines: Array = []
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		draw_rect(Rect2(0, 0, w, h), SCREEN_BG)
+		draw_rect(Rect2(2, 2, w - 4, h - 4), Color(0.03, 0.16, 0.08), false, 2.0)
+		# Function keys: COM NAV WPN SYS
+		var pages := ["COM", "NAV", "WPN", "SYS"]
+		var pw: float = w / 4.0
+		for i in pages.size():
+			var rect := Rect2(Vector2(i * pw, 0), Vector2(pw, 28))
+			draw_rect(rect, Color(0.20, 0.14, 0.02, 0.75) if pages[i] == page else Color(0.02, 0.09, 0.04), true)
+			draw_string(ThemeDB.fallback_font, Vector2(i * pw + 8, 19), pages[i], 0, -1, 14,
+				AMBER if pages[i] == page else GREEN)
+		draw_line(Vector2(0, 30), Vector2(w, 30), GREEN, 1.5)
+		# Content area
+		if page == "NAV" and waypoint != "":
+			draw_string(ThemeDB.fallback_font, Vector2(10, 50), "%s  %4.1f NM  %03d" % [
+				waypoint, distance_nm, int(bearing_deg)], 0, -1, 15, GREEN)
+		elif message != "":
+			draw_string(ThemeDB.fallback_font, Vector2(10, 50), message.substr(0, 38), 0, -1, 15, GREEN)
+		# Wingman radio menu
+		var ry := 70.0
+		for line in radio_lines:
+			draw_string(ThemeDB.fallback_font, Vector2(10, ry), String(line), 0, -1, 13, AMBER)
+			ry += 18.0
+		# Numeric keypad (visual)
+		var kx := w - 110.0
+		for row in 3:
+			for col in 3:
+				var n: int = (2 - row) * 3 + col + 1
+				draw_rect(Rect2(Vector2(kx + col * 34, 40 + row * 28), Vector2(28, 22)),
+					Color(0.03, 0.12, 0.06), false, 1.0)
+				draw_string(ThemeDB.fallback_font, Vector2(kx + col * 34 + 7, 57 + row * 28), str(n),
+					0, -1, 12, GREEN)
+
+
+## ANN warning panel ----------------------------------------------------------
+
+class AnnScreen extends Control:
+	var master := false
+	var fire := false
+	var engine := false
+	var hydraulics := false
+	var missile := false
+	var blink_on := true
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		draw_rect(Rect2(0, 0, w, h), SCREEN_BG)
+		draw_rect(Rect2(2, 2, w - 4, h - 4), Color(0.03, 0.16, 0.08), false, 2.0)
+		var labels := ["MASTER CAUTION", "FIRE", "ENGINE", "HYDRAULICS", "MISSILE"]
+		var active := [master, fire, engine, hydraulics, missile]
+		var lw := w / 5.0
+		for i in labels.size():
+			var rect := Rect2(Vector2(i * lw + 2, 4), Vector2(lw - 4, h - 8))
+			var lit: bool = active[i] and (blink_on or i == 0 or i == 1)
+			var col: Color = RED if i == 1 or i == 4 else AMBER
+			draw_rect(rect, col if lit else Color(0.03, 0.07, 0.04), lit)
+			draw_rect(rect, col, false, 1.5)
+			draw_string(ThemeDB.fallback_font, Vector2(i * lw + 5, h * 0.5 + 4), labels[i],
+				0, -1, 11, Color.BLACK if lit else col)
+
+
+## ADI (standby attitude) -----------------------------------------------------
+
+class AdiScreen extends Control:
+	var pitch_deg: float = 0.0
+	var roll_deg: float = 0.0
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.45
+		draw_rect(Rect2(0, 0, size.x, size.y), Color(0.01, 0.02, 0.02))
+		# Rotating attitude ball around the centre.
+		draw_set_transform(c, deg_to_rad(-roll_deg), Vector2.ONE)
+		var off := clampf(-pitch_deg * 3.2, -r * 1.4, r * 1.4)
+		draw_rect(Rect2(-r * 2, -r * 2, r * 4, r * 2 + off), Color(0.10, 0.34, 0.60))
+		draw_rect(Rect2(-r * 2, off, r * 4, r * 2 - off), Color(0.40, 0.24, 0.12))
+		draw_line(Vector2(-r, off), Vector2(r, off), Color.WHITE, 2.0)
+		for i in [-2, -1, 1, 2]:
+			var y := off + float(i) * r * 0.42
+			var w := r * 0.34 if absf(i) == 1 else r * 0.22
+			draw_line(Vector2(-w, y), Vector2(-w * 0.25, y), Color.WHITE, 1.5)
+			draw_line(Vector2(w * 0.25, y), Vector2(w, y), Color.WHITE, 1.5)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		# Fixed aircraft symbol.
+		draw_line(c + Vector2(-r * 0.48, 0), c + Vector2(-r * 0.12, 0), AMBER, 4.0)
+		draw_line(c + Vector2(r * 0.12, 0), c + Vector2(r * 0.48, 0), AMBER, 4.0)
+		draw_circle(c, 3.0, AMBER)
+		# Bezel.
+		draw_arc(c, r, 0.0, TAU, 64, Color(0.55, 0.60, 0.58), 3.0)
+
+
+## Weapons on the lower-left console ------------------------------------------
+
 class WeaponScreen extends Control:
 	const Weapons := preload("res://scripts/game/weapons.gd")
 
@@ -158,13 +316,11 @@ class WeaponScreen extends Control:
 		var c2: Color = col if available else Color(0.25, 0.30, 0.26)
 		var n := name.to_upper()
 		if n.contains("MK82") or n.contains("BOMB"):
-			# Bomb: rounded body + tail fins.
 			draw_rect(Rect2(c.x - 9, c.y - 4, 16, 9), c2)
 			draw_arc(c + Vector2(7, 0), 5, -PI * 0.5, PI * 0.5, 12, c2, 2.0)
 			draw_line(c + Vector2(-9, -4), c + Vector2(-14, -8), c2, 2.0)
 			draw_line(c + Vector2(-9, 4), c + Vector2(-14, 8), c2, 2.0)
 			return
-		# Missiles: slender body, seeker nose and tail fins. Maverick is fatter.
 		var fat: bool = n.contains("AGM") or n.contains("MAV")
 		var half_h := 4.0 if fat else 2.5
 		draw_rect(Rect2(c.x - 14, c.y - half_h, 26, half_h * 2.0), c2)
@@ -174,34 +330,6 @@ class WeaponScreen extends Control:
 		if n.contains("AMRAAM"):
 			draw_line(c + Vector2(0, -half_h), c + Vector2(-3, -half_h - 4), c2, 2.0)
 			draw_line(c + Vector2(0, half_h), c + Vector2(-3, half_h + 4), c2, 2.0)
-
-
-class AdiScreen extends Control:
-	var pitch_deg: float = 0.0
-	var roll_deg: float = 0.0
-
-	func _draw() -> void:
-		var c := size * 0.5
-		var r := minf(size.x, size.y) * 0.45
-		draw_rect(Rect2(0, 0, size.x, size.y), Color(0.01, 0.02, 0.02))
-		# Rotating attitude ball around the centre.
-		draw_set_transform(c, deg_to_rad(-roll_deg), Vector2.ONE)
-		var off := clampf(-pitch_deg * 3.2, -r * 1.4, r * 1.4)
-		draw_rect(Rect2(-r * 2, -r * 2, r * 4, r * 2 + off), Color(0.10, 0.34, 0.60))
-		draw_rect(Rect2(-r * 2, off, r * 4, r * 2 - off), Color(0.40, 0.24, 0.12))
-		draw_line(Vector2(-r, off), Vector2(r, off), Color.WHITE, 2.0)
-		for i in [-2, -1, 1, 2]:
-			var y := off + float(i) * r * 0.42
-			var w := r * 0.34 if absf(i) == 1 else r * 0.22
-			draw_line(Vector2(-w, y), Vector2(-w * 0.25, y), Color.WHITE, 1.5)
-			draw_line(Vector2(w * 0.25, y), Vector2(w, y), Color.WHITE, 1.5)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		# Fixed aircraft symbol.
-		draw_line(c + Vector2(-r * 0.48, 0), c + Vector2(-r * 0.12, 0), AMBER, 4.0)
-		draw_line(c + Vector2(r * 0.12, 0), c + Vector2(r * 0.48, 0), AMBER, 4.0)
-		draw_circle(c, 3.0, AMBER)
-		# Bezel.
-		draw_arc(c, r, 0.0, TAU, 64, Color(0.55, 0.60, 0.58), 3.0)
 
 
 # --- cockpit state -----------------------------------------------------------
@@ -219,6 +347,14 @@ var adi_vp: SubViewport = null
 var adi_ui: AdiScreen = null
 var wpn_vp: SubViewport = null
 var wpn_ui: WeaponScreen = null
+var alt_vp: SubViewport = null
+var alt_ui: AnalogDial = null
+var spd_vp: SubViewport = null
+var spd_ui: AnalogDial = null
+var icp_vp: SubViewport = null
+var icp_ui: IcpScreen = null
+var ann_vp: SubViewport = null
+var ann_ui: AnnScreen = null
 var comm_label: Label3D = null
 var warn_label: Label3D = null
 
@@ -391,7 +527,31 @@ func _build_instruments() -> void:
 	_screen("MFD_R", _p(4.2, -2.6, -8.76), Vector2(4.3, 4.3), mfd_r_vp.get_texture())
 	_bezel("bezel_MFD_R", _p(4.2, -2.6, -8.80), Vector2(4.4, 4.4))
 
-	# --- armament panel on the lower-left console ---------------------------
+	# --- Altimeter (analog, lower right of the panel) ------------------------
+	alt_vp = _make_vp("ALT_FB", Vector2i(256, 256))
+	alt_ui = AnalogDial.new()
+	alt_ui.caption = "ALT"
+	alt_ui.maximum = 50000.0
+	alt_ui.major_tick = 10000.0
+	alt_ui.minor_tick = 2000.0
+	alt_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	alt_vp.add_child(alt_ui)
+	_screen("ALT", _p(2.8, -5.3, -8.72), Vector2(1.9, 1.9), alt_vp.get_texture())
+	_bezel("bezel_ALT", _p(2.8, -5.3, -8.76), Vector2(2.3, 2.3))
+
+	# --- Airspeed (analog, lower left of the panel) --------------------------
+	spd_vp = _make_vp("KTS_FB", Vector2i(256, 256))
+	spd_ui = AnalogDial.new()
+	spd_ui.caption = "KTS"
+	spd_ui.maximum = 800.0
+	spd_ui.major_tick = 100.0
+	spd_ui.minor_tick = 20.0
+	spd_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	spd_vp.add_child(spd_ui)
+	_screen("KTS", _p(-2.8, -5.3, -8.72), Vector2(1.9, 1.9), spd_vp.get_texture())
+	_bezel("bezel_KTS", _p(-2.8, -5.3, -8.76), Vector2(2.3, 2.3))
+
+	# --- Armament panel on the lower-left console ----------------------------
 	wpn_vp = _make_vp("WEAPONS_FB", Vector2i(512, 256))
 	wpn_ui = WeaponScreen.new()
 	wpn_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -399,8 +559,24 @@ func _build_instruments() -> void:
 	_screen("WEAPONS", _p(-6.4, -5.45, -8.70), Vector2(4.0, 2.0), wpn_vp.get_texture(), 60)
 	_bezel("bezel_WEAPONS", _p(-6.4, -5.45, -8.74), Vector2(4.3, 2.3))
 
-	# --- text readouts -------------------------------------------------------
-	comm_label = _label("comm", _p(0, -6.7, -8.70), "", 22, GREEN)
+	# --- ICP / UFC (lower-right console, mirroring the weapons panel) --------
+	icp_vp = _make_vp("ICP_FB", Vector2i(512, 160))
+	icp_ui = IcpScreen.new()
+	icp_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	icp_vp.add_child(icp_ui)
+	_screen("ICP", _p(6.4, -5.45, -8.70), Vector2(4.0, 1.25), icp_vp.get_texture(), 60)
+	_bezel("bezel_ICP", _p(6.4, -5.45, -8.74), Vector2(4.3, 1.55))
+
+	# --- ANN warning panel (above the HUD, like the original MWRN) ----------
+	ann_vp = _make_vp("ANN_FB", Vector2i(640, 160))
+	ann_ui = AnnScreen.new()
+	ann_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ann_vp.add_child(ann_ui)
+	_screen("ANN", _p(0, 4.3, -8.76), Vector2(7.5, 1.875), ann_vp.get_texture(), 80)
+	_bezel("bezel_ANN", _p(0, 4.3, -8.80), Vector2(7.8, 2.1))
+
+	# --- Text readouts -------------------------------------------------------
+	comm_label = _label("comm", _p(-5.2, 3.0, -8.70), "", 20, GREEN)
 	warn_label = _label("warning", _p(0, 0.1, -8.70), "", 28, AMBER)
 
 
@@ -504,6 +680,12 @@ func _process(dt: float) -> void:
 	var alt_ft := int(p.global_position.y * 3.28084)
 	var spd_kt := int(p.speed() * 1.94384)
 
+	# Altimeter / Airspeed analog gauges
+	alt_ui.value = alt_ft
+	alt_ui.queue_redraw()
+	spd_ui.value = spd_kt
+	spd_ui.queue_redraw()
+
 	# Right MFD: navigation page; the left MFD is the radar circle.
 	var heading := fposmod(rad_to_deg(atan2(-b.z.x, b.z.z)), 360.0)
 	mfd_r_ui.heading_deg = heading
@@ -554,6 +736,39 @@ func _process(dt: float) -> void:
 	mfd_l_ui.heading_deg = fposmod(rad_to_deg(atan2(-b.z.x, b.z.z)), 360.0)
 	mfd_l_ui.sweep_deg = fposmod(t * 90.0, 360.0)
 	mfd_l_ui.queue_redraw()
+
+	# ICP: waypoint / radio / page
+	if scene.mission != null and scene.nav_index < scene.waypoints.size():
+		var wp = scene.waypoints[scene.nav_index]
+		icp_ui.waypoint = String(wp.name)
+		var to_wp: Vector3 = wp.pos - p.global_position
+		icp_ui.distance_nm = Vector2(to_wp.x, to_wp.z).length() / 1852.0
+		var hw := fposmod(rad_to_deg(atan2(-to_wp.x, -to_wp.z)), 360.0)
+		icp_ui.bearing_deg = fposmod(hw - heading, 360.0)
+	else:
+		icp_ui.waypoint = ""
+		icp_ui.distance_nm = 0.0
+		icp_ui.bearing_deg = 0.0
+	# Radio message from HUD
+	if scene.hud != null and scene.hud._msg_time > 0.0:
+		icp_ui.message = scene.hud._msg
+	else:
+		icp_ui.message = ""
+	# Wingman radio menu (Y)
+	var radio: Array = []
+	if scene.has_method("radio_menu_lines"):
+		radio = scene.radio_menu_lines()
+	icp_ui.radio_lines = radio
+	icp_ui.queue_redraw()
+
+	# ANN warning panel
+	ann_ui.master = scene.hud != null and scene.hud._msg_time > 0.0 and scene.hud._msg.contains("CAUTION")
+	ann_ui.fire = p.health < p.max_health * 0.15
+	ann_ui.engine = p.health < p.max_health * 0.3
+	ann_ui.hydraulics = false
+	ann_ui.missile = scene.missiles_in_flight.any(func(m): return m != null and m.alive and m.target == p)
+	ann_ui.blink_on = fmod(t, 1.0) < 0.5
+	ann_ui.queue_redraw()
 
 	# Message / warning strip on the glareshield.
 	if scene.hud != null and scene.hud._msg_time > 0.0:

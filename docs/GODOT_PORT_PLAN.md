@@ -79,9 +79,12 @@ acceptance remains tracked in `SUUNNITELMA.md`.
 first end-to-end success was recorded on 8.11.2026; the 16.11. regression was
 fixed before this accepted run. Enablers fixed on the way:
 - escort targets (the mission's `a8` queue from a player-side block) are
-  classified as allies even when their side byte reads enemy — the C-130
+  classified as allies even when their side byte reads enemy - the C-130
   was being chased as a FOE before (Egypt/California AWACS escorts keep
   their enemy class),
+  [KORJATTU 2026-12-16] The real allegiance byte is PART+0x2D (`camp`),
+  REVERSED from STRIKE.EXE; the C-130 is camp=1. The escort workaround stays
+  as a safety net. See MISSION_PLAYABLE §28.
 - combat autopilot hands over to the landing autopilot once the last
   waypoint index is reached (nav print counts nav_index+1),
 - touchdown gate widened to ~165 m/s; wheels PIN during the roll-out so

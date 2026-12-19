@@ -92,6 +92,29 @@ aseikkuna vasemmalla ja tutka oikealla. Regressiot: `Aja_Testit.ps1 -Taydet 0`
 ajonaikaisesti, joten mitään alkuperäisestä pelistä johdettua ei paketoida.
 Paikallinen yhdistelmäkuva `shots/f16_cockpit_v2.png` on vain kehitysreferenssi.
 
+### Photo-ohjaamo: fyysisesti upotetut mittarit 18.12.2026
+
+Aiemmin kuvapohjainen paneeli piirrettiin yhtenä kuvana ja live-mittarit lätkäistiin
+sen PÄÄLLE. Nyt paneelissa on aidot läpinäkyvät reiät ja mittarit ovat rei'ityksen
+TAKANA, jolloin ne näyttävät fyysisesti upotetuilta kojelaudasta:
+
+- `tools/gen_f16_panel.py` tuottaa RGBA-paneelin (1600×900), jossa on täsmälleen
+  `cockpit_instruments.gd`:n `PHOTO`-rectien kokoiset läpinäkyvät aukot ja niiden
+  ympärillä opaakit kehysreunukset.
+- `cockpit_instruments.gd`: photo-tilassa mittaritasot sijoitetaan
+  `PHOTO_RECESS_DEPTH` (0,8) yksikköä paneelin taakse ja piirtoprioriteetilla 60
+  (paneeli 100), joten ne näkyvät vain reikien läpi. Sijainti ja koko
+  kompensoidaan syvyyssuhteen mukaan, jotta mittari täyttää aukkonsa tarkasti
+  katselupisteestä katsottuna (projektio kutistaisi muuten kohti ruudun keskustaa).
+- Jokainen moduuli säilyttää framebufferinsa kuvasuhteen (mittarit/MFD/tutka 1:1,
+  ICP 3.2:1, ANN 4:1) - aiemmin esim. 512×512-MFD venytettiin 18×14,7:ään.
+- HUD-lasi saa photo-tilassa prioriteetin 110, joten se piirtyy paneelin päälle
+  (aiemmin HUD katosi paneelin taakse kokonaan).
+- Photo-tilassa instrumenttieditori ei sovella `user://settings.cfg`:hen
+  tallennettua vapaata asettelua - reiät määrittelevät paikat.
+
+Visuaaliset varmistukset: `tmp/3d_ohjaamo/ohjaamo_kuva_v7.png` (photo).
+
 ## Kokonaan uusi 3D-ohjaamo (`--cockpit=3d`) — visuaalisesti varmennettu 30.11.2026
 
 `game/scripts/game/f16_3d_cockpit.gd` rakentaa F-16-ohjaamon puhtaasta
@@ -136,6 +159,25 @@ Molemmissa näytöt pysyvät erillään ja HUDin lukemat näkyvät.
 Regressiot: `f16_3d_cockpit_test`, `hud_layout_test`, `cockpit_windows_test`
 ja `hud_attachment_test` läpäisevät. `Aja_Testit.ps1 -Taydet 1` päättyi ilman
 testivirheitä; hyväksymislento MISN-1A `result=success`.
+
+### 3D-ohjaamon laajennus 18.12.2026
+
+`f16_3d_cockpit.gd`:hen lisättiin DOS-version mukaiset moduulit, jotta 3D-näkymä
+vastaa alkuperäistä F-16-ohjaamoa:
+
+| Moduuli | Paikka | Sisältö |
+|---------|--------|---------|
+| `ALT` | alapaneeli oikea | analoginen korkeusmittari (0–50 000 ft, neula) |
+| `KTS` | alapaneeli vasen | analoginen nopeusmittari (0–800 kt, neula) |
+| `ICP` | oikea alakonsoli | COM/NAV/WPN/SYS -sivut, waypoint-etäisyys ja -suunta, radioteksti, wingman-valikko ja numeronäppäimistö |
+| `ANN` | HUD:n yläpuoli | varoituspaneeli: MASTER CAUTION, FIRE, ENGINE, HYDRAULICS, MISSILE |
+
+Lisäksi `AnalogDial`-kellotaulun geometria korjattiin: asteikko kiertyy nyt
+ala-vasemmalta (135°) huipun kautta ala-oikealle (405°), jolloin aukko on
+alhaalla kuten oikeassa mittarissa, ja kello mahtuu omaan viewporttiinsa.
+`CLEAN_VIEW_INSTRUMENTS` sisältää kaikki uudet mittarit, joten ne pysyvät
+näkyvissä myös clean seat -näkymässä. Testi (`f16_3d_cockpit_test`) tarkistaa
+uudet solmut ja sen, että niillä on elävät framebufferit (9 SubViewportia).
 
 ## Manuaali referenssinä
 

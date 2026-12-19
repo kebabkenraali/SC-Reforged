@@ -4,11 +4,14 @@
 ## SPEED/COMM below. Built from real 3D quads + Label3D text so they are
 ## stereoscopic in VR and stay attached to the aircraft when the head turns.
 ##
-## The instrument set is data-driven via cockpit_profile.gd: F-16 gets the full
-## set (RAWS/ALTI/AIRS/MWRN/MFDs/ADI), F-22 gets only RAWS+MWRN (as in the
-## original F22-CKPT.IFF FORM:INST). Aircraft with no profile keep the F-16 set
-## as a fallback.
+## The instrument set is data-driven via cockpit_profile.gd. FORM:INST keys
+## (raws/alti/speed/mwarn) and MONI/FORM:MFDS screens (mfd_l/mfd_r/comm) are
+## separate lists: the F-22 has only RAWS+MWRN as instruments but the same
+## MFD/COMM screens as the F-16 (its CKPT carries MONI and the MFDS pages).
+## Aircraft with no profile keep the F-16 set as a fallback.
 extends Node3D
+
+const ScCkpt = preload("res://scripts/formats/sc_ckpt.gd")
 
 const GREEN := Color(0.32, 1.0, 0.42)
 const AMBER := Color(1.0, 0.72, 0.25)
@@ -75,12 +78,12 @@ const HUD_PLANE_SIZE := Vector2(18.0, 18.0 * 900.0 / 1600.0)
 ## NORM shape (F-16 36x32, F-22 43x32).
 const RAWS_RECT_F16 := Rect2(84, 112, 36, 32)
 const RAWS_RECT_F22 := Rect2(139, 104, 43, 32)
-## ALT/KTS standby gauge rects from FORM:INST:ALTI/INFO and AIRS/INFO (x,y).
-## The original puts the AIRSPEED at x=125 (left) and the ALTIMETER at x=161
-## (right); the remake had them the other way round. The gauge art is
-## ARTP-wrapped, so the 30x30 size is an estimate from the panel photo.
-const ALTI_RECT_F16 := Rect2(161, 166, 30, 30)
-const AIRS_RECT_F16 := Rect2(125, 166, 30, 30)
+## ALT/KTS standby gauge rects from FORM:INST:ALTI/INFO and AIRS/INFO: the
+## frame corners give 32x28 (ALTI) and 35x28 (AIRS). The original puts the
+## AIRSPEED at x=125 (left) and the ALTIMETER at x=161 (right); the remake had
+## them the other way round.
+const ALTI_RECT_F16 := Rect2(161, 166, 33, 29)
+const AIRS_RECT_F16 := Rect2(125, 166, 36, 29)
 ## Scale factor applied to all layout positions to bring instruments closer to
 ## the pilot eye for better readability.
 const INSTRUMENT_SCALE := 1.35
@@ -110,27 +113,24 @@ const PHOTO_Z := -33.0
 const PHOTO_W := 100.2
 const PHOTO_H := 56.4
 const PHOTO_Y := 5.0    # same measured offset as f16_photo_cockpit.gd
-# Calibration gains from the original LAYOUT values to the photo plane:
-# fx = 0.5 + (-lrs.z) * gain.x ; fy = 0.5 - (lrs.y*2-1) * gain.y.
-# They are solved from the FORM:CKPT key positions against the real cockpit
-# photo, so the live gauges are placed from the original coordinates.
-const PHOTO_GAIN := {
-	"raws":  Vector2(-0.11138, 0.02899),
-	"alti":  Vector2(-0.10870, 0.05018),
-	"speed": Vector2(-0.13587, 0.05018),
-	"mfd_l": Vector2(0.08675, 0.00253),
-	"mfd_r": Vector2(0.08675, 0.00253),
-	"comm":  Vector2(0.0, 0.11148),
-	"mwarn": Vector2(0.0, 0.1),
-}
+## Photo-cockpit module layout: centre and size as fractions of the panel
+## plane - the SAME fractions tools/gen_f16_panel.py draws its holes at, so
+## every live module sits exactly inside its physical cut-out. Sizes keep each
+## module's native framebuffer aspect (gauges/MFDs/radar 1:1, ICP 3.2:1,
+## ANN 4:1); the rects never overlap.
 const PHOTO := {
-	"raws":  {"pos": Vector2(0.319, 0.64), "size": Vector2(0.1125, 0.16)},
-	"alti":  {"pos": Vector2(0.55, 0.905), "size": Vector2(0.094, 0.15)},
-	"speed": {"pos": Vector2(0.4375, 0.905), "size": Vector2(0.094, 0.15)},
-	"mfd_l": {"pos": Vector2(0.32, 0.52), "size": Vector2(0.18, 0.26)},
-	"mfd_r": {"pos": Vector2(0.68, 0.52), "size": Vector2(0.18, 0.26)},
-	"comm":  {"pos": Vector2(0.50, 0.84), "size": Vector2(0.52, 0.06)},
+	"raws":  {"pos": Vector2(0.319, 0.64), "size": Vector2(0.09, 0.16)},
+	"alti":  {"pos": Vector2(0.55, 0.905), "size": Vector2(0.075, 0.1333)},
+	"speed": {"pos": Vector2(0.4375, 0.905), "size": Vector2(0.075, 0.1333)},
+	"mfd_l": {"pos": Vector2(0.32, 0.42), "size": Vector2(0.15, 0.2665)},
+	"mfd_r": {"pos": Vector2(0.68, 0.42), "size": Vector2(0.15, 0.2665)},
+	"comm":  {"pos": Vector2(0.50, 0.77), "size": Vector2(0.20, 0.111)},
+	"mwarn": {"pos": Vector2(0.50, 0.26), "size": Vector2(0.20, 0.0888)},
 }
+## Live photo modules sit this far BEHIND the panel plane: the panel texture
+## has transparent holes at their rects, so they read as real instruments
+## recessed into the panel instead of decals drawn on top.
+const PHOTO_RECESS_DEPTH := 0.8
 
 
 class RadarScope extends Control:
@@ -144,10 +144,16 @@ class RadarScope extends Control:
 	var mode_name := "AIR"
 	var range_km := 20
 
+	## Fills the whole framebuffer with the scope backing when embedded in the
+	## photo panel (the rectangular cut-out is transparent around the circle).
+	var fill_background := false
+
 	func _draw() -> void:
 		var center := size * 0.5
 		var radius: float = minf(size.x, size.y) * 0.40
 		var green := Color(0.08, 0.50, 0.24)
+		if fill_background:
+			draw_rect(Rect2(Vector2.ZERO, size), Color(0.004, 0.035, 0.020))
 		draw_circle(center, radius + 12.0, Color(0.004, 0.035, 0.020))
 		for fraction in [1.0, 0.66, 0.33]:
 			draw_arc(center, radius * fraction, 0.0, TAU, 64, green, 1.5)
@@ -155,9 +161,52 @@ class RadarScope extends Control:
 		draw_line(center + Vector2(0, -radius), center + Vector2(0, radius), green, 1.0)
 		var sweep := deg_to_rad(sweep_deg - 90.0)
 		draw_line(center, center + Vector2(cos(sweep), sin(sweep)) * radius, Color(0.12, 0.72, 0.34), 2.0)
+		# Relative bearing ticks (0 = nose up) so contacts read at a glance.
+		for deg45 in range(0, 360, 45):
+			var ta := deg_to_rad(float(deg45) - 90.0)
+			var tdir := Vector2(cos(ta), sin(ta))
+			draw_line(center + tdir * radius * 0.93, center + tdir * radius, green, 2.0)
+			if deg45 % 90 == 0:
+				var tpos: Vector2 = center + tdir * radius * 0.80
+				var ttext := str(deg45)
+				var tw: float = get_theme_default_font().get_string_size(ttext, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+				draw_string(get_theme_default_font(), tpos - Vector2(tw * 0.5, -5.0), ttext,
+					HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.12, 0.45, 0.22))
+		# Own aircraft marker: caret at centre, nose up.
+		draw_colored_polygon(PackedVector2Array([
+			center + Vector2(0, -10), center + Vector2(-7, 8), center + Vector2(7, 8)]),
+			Color(0.32, 1.0, 0.42))
 		for contact in contacts:
 			var point: Vector2 = center + contact.position * radius
-			draw_circle(point, 5.0, contact.color)
+			var kind := String(contact.get("kind", ""))
+			var col: Color = contact.color
+			if kind == "enemy":
+				var s := 9.0
+				var dia := PackedVector2Array([point + Vector2(0, -s), point + Vector2(s, 0),
+					point + Vector2(0, s), point + Vector2(-s, 0), point + Vector2(0, -s)])
+				draw_polyline(dia, col, 2.5)
+			elif kind == "ally":
+				draw_rect(Rect2(point - Vector2(6, 6), Vector2(12, 12)), col, false, 2.0)
+			elif kind == "ground":
+				draw_rect(Rect2(point - Vector2(6, 6), Vector2(12, 12)), col, false, 2.0)
+				draw_circle(point, 2.5, col)
+			else:
+				draw_circle(point, 5.0, col)
+			if bool(contact.get("locked", false)):
+				# Corner brackets + range so the locked target is unmistakable.
+				var b := 15.0
+				var l := 6.0
+				draw_line(point + Vector2(-b, -b), point + Vector2(-b + l, -b), col, 2.5)
+				draw_line(point + Vector2(-b, -b), point + Vector2(-b, -b + l), col, 2.5)
+				draw_line(point + Vector2(b, -b), point + Vector2(b - l, -b), col, 2.5)
+				draw_line(point + Vector2(b, -b), point + Vector2(b, -b + l), col, 2.5)
+				draw_line(point + Vector2(-b, b), point + Vector2(-b + l, b), col, 2.5)
+				draw_line(point + Vector2(-b, b), point + Vector2(-b, b - l), col, 2.5)
+				draw_line(point + Vector2(b, b), point + Vector2(b - l, b), col, 2.5)
+				draw_line(point + Vector2(b, b), point + Vector2(b, b - l), col, 2.5)
+				var rtext := "%d" % int(roundf(float(contact.get("range_km", 0.0))))
+				draw_string(get_theme_default_font(), point + Vector2(12, -10), rtext,
+					HORIZONTAL_ALIGNMENT_LEFT, -1, 16, col)
 		# Threat overlay (merged RWR): diamonds on the bearing of each
 		# incoming missile (red) or radar emitter (amber).
 		for t in threats:
@@ -193,39 +242,78 @@ class RadarScope extends Control:
 
 
 class AnalogDial extends Control:
+	## First 16 VGA colours; higher indices approximated from the 6-bit RGB
+	## layout the original cockpits use for their SHAP banks.
+	const VGA := [Color(0, 0, 0), Color(0, 0, 0.667), Color(0, 0.667, 0), Color(0, 0.667, 0.667),
+		Color(0.667, 0, 0), Color(0.667, 0, 0.667), Color(0.667, 0.333, 0), Color(0.667, 0.667, 0.667),
+		Color(0.333, 0.333, 0.333), Color(0.333, 0.333, 1), Color(0.333, 1, 0.333), Color(0.333, 1, 1),
+		Color(1, 0.333, 0.333), Color(1, 0.333, 1), Color(1, 1, 0.333), Color(1, 1, 1)]
 	var caption := ""
 	var maximum := 1.0
 	var value := 0.0
 	var needle_angle := deg_to_rad(135.0)
+	## Original ALTI/AIRS SHAP face (sc_shape.decode): drawn to fill the circle.
+	var face: Dictionary = {}
 
 	func set_reading(reading: float) -> void:
 		value = clampf(reading, 0.0, maximum)
 		needle_angle = deg_to_rad(135.0 + value / maximum * 270.0)
 		queue_redraw()
 
+	func _pal(i: int) -> Color:
+		if i < VGA.size():
+			return VGA[i]
+		return Color(((i >> 5) & 7) / 7.0, ((i >> 2) & 7) / 7.0, (i & 3) / 3.0)
+
 	func _draw() -> void:
 		var center := size * 0.5
 		var radius: float = minf(size.x, size.y) * 0.44
-		draw_circle(center, radius + 5.0, Color(0.015, 0.025, 0.022, 0.96))
-		draw_arc(center, radius, 0.0, TAU, 96, Color(0.42, 0.55, 0.48), 3.0)
-		for i in range(21):
-			var major: bool = i % 4 == 0
-			var angle := deg_to_rad(135.0 + float(i) / 20.0 * 270.0)
-			var direction := Vector2(cos(angle), sin(angle))
-			var inner_radius: float = radius - (27.0 if major else 13.0)
-			draw_line(center + direction * inner_radius, center + direction * radius,
-				Color(0.82, 0.88, 0.82), 3.0 if major else 1.8)
-			if major:
-				var scale_value := maximum * float(i) / 20.0
-				var label_text := "%d" % int(scale_value / 1000.0) if caption == "ALT" else "%d" % int(scale_value)
-				var label_pos := center + direction * (radius - 56.0)
-				var font_size := 21
-				var text_width := ThemeDB.fallback_font.get_string_size(label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-				draw_string(ThemeDB.fallback_font, label_pos - Vector2(text_width * 0.5, -font_size * 0.35),
-					label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0.82, 0.88, 0.82))
+		if not face.is_empty():
+			# Alkuperäinen mittarikuori täyttää ympyrän (käyttäjä 2026-12-19):
+			# kehys sovitetaan halkaisijaan ja piirretään keskelle.
+			var fw: int = int(face.w)
+			var fh: int = int(face.h)
+			var span: float = radius * 2.0
+			var sx: float = span / float(fw)
+			var sy: float = span / float(fh)
+			var ox: float = center.x - span * 0.5
+			var oy: float = center.y - span * 0.5
+			var px: PackedByteArray = face.pixels
+			var mk: PackedByteArray = face.mask
+			for y in fh:
+				for x in fw:
+					if mk[y * fw + x] != 0:
+						draw_rect(Rect2(ox + x * sx, oy + y * sy, sx + 0.4, sy + 0.4),
+							_pal(px[y * fw + x]), true)
+		else:
+			draw_circle(center, radius + 5.0, Color(0.015, 0.025, 0.022, 0.96))
+			draw_arc(center, radius, 0.0, TAU, 96, Color(0.42, 0.55, 0.48), 3.0)
+			for i in range(21):
+				var major: bool = i % 4 == 0
+				var angle := deg_to_rad(135.0 + float(i) / 20.0 * 270.0)
+				var direction := Vector2(cos(angle), sin(angle))
+				var inner_radius: float = radius - (27.0 if major else 13.0)
+				draw_line(center + direction * inner_radius, center + direction * radius,
+					Color(0.82, 0.88, 0.82), 3.0 if major else 1.8)
+				if major:
+					var scale_value := maximum * float(i) / 20.0
+					var label_text := "%d" % int(scale_value / 1000.0) if caption == "ALT" else "%d" % int(scale_value)
+					var label_pos := center + direction * (radius - 56.0)
+					var font_size := 21
+					var text_width := ThemeDB.fallback_font.get_string_size(label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+					draw_string(ThemeDB.fallback_font, label_pos - Vector2(text_width * 0.5, -font_size * 0.35),
+						label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0.82, 0.88, 0.82))
 		var needle_end := center + Vector2(cos(needle_angle), sin(needle_angle)) * radius * 0.68
 		draw_line(center, needle_end, Color(1.0, 0.30, 0.20), 5.0)
 		draw_circle(center, 10.0, Color(0.88, 0.88, 0.78))
+		# Drum-counter window: exact digital value inside the dial's lower half.
+		var dtext := "%d" % int(roundf(value))
+		var dfont := ThemeDB.fallback_font
+		var dw: float = dfont.get_string_size(dtext, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+		var dpos: Vector2 = center + Vector2(-dw * 0.5, radius * 0.55)
+		draw_rect(Rect2(center + Vector2(-dw * 0.5 - 8, radius * 0.55 - 34), Vector2(dw + 16, 40)),
+			Color(0.0, 0.0, 0.0, 0.65), true)
+		draw_string(dfont, dpos, dtext, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(0.32, 1.0, 0.42))
 
 
 class StoresDisplay extends Control:
@@ -264,8 +352,11 @@ class StoresDisplay extends Control:
 			_draw_weapon_icon(Vector2(52, y + row_height * 0.5), name, color if count > 0 else Color(0.26, 0.34, 0.29))
 			draw_string(ThemeDB.fallback_font, Vector2(88, y + row_height * 0.5 + 9), name,
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 27, color)
-			draw_string(ThemeDB.fallback_font, Vector2(w - 18, y + row_height * 0.5 + 7), "%02d" % count,
-				HORIZONTAL_ALIGNMENT_RIGHT, -1, 27, color)
+			var count_text := "%02d" % count
+			var count_w: float = ThemeDB.fallback_font.get_string_size(count_text,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x
+			draw_string(ThemeDB.fallback_font, Vector2(w - 18 - count_w, y + row_height * 0.5 + 7), count_text,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 27, color)
 
 	func _draw_weapon_icon(center: Vector2, name: String, color: Color) -> void:
 		var kind := name.to_upper()
@@ -309,32 +400,32 @@ class StatusDisplay extends Control:
 	func _draw() -> void:
 		var font := get_theme_default_font()
 		var x := 16.0
-		var y := 30.0
-		var step := 30.0
+		var y := 34.0
+		var step := 42.0
 		draw_rect(Rect2(Vector2(4, 4), size - Vector2(8, 8)), Color(0.004, 0.035, 0.020, 0.98), true)
-		draw_string(font, Vector2(x, y), "WEAPON / SENSOR STATUS", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, GREEN)
+		draw_string(font, Vector2(x, y), "WEAPON / SENSOR STATUS", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, GREEN)
 		y += step
 		draw_string(font, Vector2(x, y), "MODE %s" % weapon_mode.to_upper(),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 17, GREEN)
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 23, GREEN)
 		y += step
 		draw_string(font, Vector2(x, y), "TGT %s" % (target_name if target_name != "" else "NONE"),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 17, AMBER if target_name != "" else GREEN)
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 23, AMBER if target_name != "" else GREEN)
 		y += step
 		var fuel_color: Color = GREEN if fuel > 0.25 else AMBER if fuel > 0.10 else RED
 		draw_string(font, Vector2(x, y), "FUEL %3d%%" % int(roundf(fuel * 100.0)),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 17, fuel_color)
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 23, fuel_color)
 		y += step
-		draw_rect(Rect2(Vector2(x, y - 14), Vector2(size.x - 32, 10)), Color(0.03, 0.10, 0.05))
-		draw_rect(Rect2(Vector2(x, y - 14), Vector2((size.x - 32) * clampf(fuel, 0.0, 1.0), 10)), fuel_color, true)
+		draw_rect(Rect2(Vector2(x, y - 16), Vector2(size.x - 32, 12)), Color(0.03, 0.10, 0.05))
+		draw_rect(Rect2(Vector2(x, y - 16), Vector2((size.x - 32) * clampf(fuel, 0.0, 1.0), 12)), fuel_color, true)
 		y += step
 		var hull_color: Color = GREEN if hull > 0.5 else AMBER if hull > 0.25 else RED
 		draw_string(font, Vector2(x, y), "SYSTEM %3d%%" % int(roundf(hull * 100.0)),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 17, hull_color)
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 23, hull_color)
 		y += step
 		draw_string(font, Vector2(x, y), "ECM %s  CH %02d  FL %02d" % [
-			"JAM" if jammer else "STBY", chaff, flare], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, GREEN)
+			"JAM" if jammer else "STBY", chaff, flare], HORIZONTAL_ALIGNMENT_LEFT, -1, 23, GREEN)
 		y += step
-		draw_string(font, Vector2(x, y), "CM %02d" % countermeasures, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, GREEN)
+		draw_string(font, Vector2(x, y), "CM %02d" % countermeasures, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, GREEN)
 
 
 class IcpDisplay extends Control:
@@ -482,17 +573,20 @@ var hud_node: Control = null
 var hud_home: Node = null
 var _cockpit_view_visible := true
 var _clean_view_visible := false
+## FORM:CKPT source of this aircraft (for runtime INFO reads); "" = unknown.
+var _ckpt_path := ""
 
 
-func setup(host_scene, seat: Vector3, use_photo := false, instrument_profile: Array = [], layout_name := "f16") -> void:
+func setup(host_scene, seat: Vector3, use_photo := false, instrument_profile: Array = [], layout_name := "f16", screen_profile: Array = [], ckpt_path := "") -> void:
 	scene = host_scene
 	body = get_parent()
 	eye_local = seat
 	photo_style = use_photo
+	_ckpt_path = ckpt_path
 	var layout: Dictionary = LAYOUT_F22 if layout_name == "f22" else LAYOUT_BASE
 	# Bevelled backing plates give the flat instrument faces real depth.
 	for key in layout:
-		if not (instrument_profile.is_empty() or key in instrument_profile):
+		if not (instrument_profile.is_empty() or key in instrument_profile or key in screen_profile):
 			continue
 		var sz: Vector2 = SIZE_BASE[key]
 		var p := _pos(layout[key])
@@ -504,6 +598,10 @@ func setup(host_scene, seat: Vector3, use_photo := false, instrument_profile: Ar
 		var face := sz * 0.72
 		if key_rect.size != Vector2.ZERO:
 			face = _screen_size_of(key_rect)
+		# Käyttäjä 2026-12-19: standby-mittarit liian pieniä luettaviksi -
+		# kasvatetaan näkyvää kokoa (viewport on jo 512x512, joten tarkkuus riittää).
+		if key == "alti" or key == "speed":
+			face *= 1.6
 		if key == "comm" and not photo_style:
 			# Comm/ICP telemetry lives in the upper-left of the view.
 			p = _screen_point(COMM_SCREEN_UV.x, COMM_SCREEN_UV.y)
@@ -559,25 +657,28 @@ func setup(host_scene, seat: Vector3, use_photo := false, instrument_profile: Ar
 	var want_comm: bool = layout.has("comm") and (instrument_profile.is_empty() or "comm" in instrument_profile)
 	var alti_anchor: Vector3 = _pos(layout["alti"]) if photo_style else _rect_position(ALTI_RECT_F16)
 	var speed_anchor: Vector3 = _pos(layout["speed"]) if photo_style else _rect_position(AIRS_RECT_F16)
-	if want_alti:
-		alti_label = _label("alti_value", alti_anchor + Vector3(0, -0.4, 0.3), "0", 30, AMBER)
+	if want_alti and not photo_style:
+		# Käyttäjä 2026-12-19: kelluvat keltaiset arvot poistettu - mittarin oma
+		# digi-ikkuna näyttää luvun. Otsikko säilyy.
 		_label("alti_title", alti_anchor + Vector3(0, -1.2, 0.3), "ALT", 18, GREEN)
-	if want_speed:
-		speed_label = _label("speed_value", speed_anchor + Vector3(0, -0.4, 0.3), "0", 30, AMBER)
+	if want_speed and not photo_style:
 		_label("speed_title", speed_anchor + Vector3(0, -1.2, 0.3), "KTS", 18, GREEN)
 	if want_comm:
 		var comm_anchor: Vector3 = _pos(layout["comm"]) if photo_style else _screen_point(
 			COMM_SCREEN_UV.x, COMM_SCREEN_UV.y)
-		comm_label = _label("comm", comm_anchor + Vector3(0, -0.5, 0.3), "", 22, GREEN)
-		# Fixed by the new upper-left design: the saved layout must not pull
-		# the comm telemetry back to the old centre position.
-		comm_label.set_meta("layout_locked", true)
+		if not photo_style:
+			# Photo panel: the ICP module inside its recess shows the same
+			# message - a floating copy would be text drawn "on top" again.
+			comm_label = _label("comm", comm_anchor + Vector3(0, -0.5, 0.3), "", 22, GREEN)
+			# Fixed by the new upper-left design: the saved layout must not pull
+			# the comm telemetry back to the old centre position.
+			comm_label.set_meta("layout_locked", true)
 		var comm_face := get_node_or_null("face_comm")
 		if comm_face != null:
 			comm_face.set_meta("layout_locked", true)
 	# Screenshot-derived modules: RWR / ICP / ANN / right-CRT status. The
 	# framebuffer faces map onto the original quad positions.
-	_setup_screenshot_panels(instrument_profile, layout_name)
+	_setup_screenshot_panels(instrument_profile, layout_name, screen_profile)
 	if radar_scope != null:
 		radar_scope.mode_name = radar_mode
 		radar_scope.range_km = RADAR_RANGES_KM[radar_zoom]
@@ -613,7 +714,9 @@ func attach_hud(hud: Control, home: Node) -> void:
 	hud_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(hud_viewport)
 	var q := QuadMesh.new()
-	q.size = Vector2(18.0, 18.0 * 900.0 / 1600.0)
+	# Photo panel: the HUD sits far behind the recessed instruments, so the
+	# same framebuffer must span a wider quad to stay readable at that depth.
+	q.size = Vector2(22.0, 22.0 * 900.0 / 1600.0) if photo_style else Vector2(18.0, 18.0 * 900.0 / 1600.0)
 	hud_quad = MeshInstance3D.new()
 	hud_quad.name = "HUDGlass"
 	hud_quad.mesh = q
@@ -624,6 +727,9 @@ func attach_hud(hud: Control, home: Node) -> void:
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	mat.no_depth_test = true
+	# Above the photo panel (100) so the HUD glass is never hidden by it;
+	# other cockpit shells stay behind the HUD. Max render_priority is 127.
+	mat.render_priority = 110 if photo_style else 0
 	hud_quad.material_override = mat
 	# HUD quad centre from the original layout, scaled to our pit mesh.
 	hud_quad.position = _pos(Vector3(5.9, 3.0, 0.065)) + Vector3.UP * HUD_VERTICAL_OFFSET
@@ -641,6 +747,14 @@ func _setup_analog_gauge(key: String, title: String, max_value: float) -> Analog
 	gauge.name = "%sGauge" % title
 	gauge.caption = title
 	gauge.maximum = max_value
+	# Original ALTI/AIRS gauge face from the aircraft's own CKPT bank: it is
+	# drawn to fill the dial circle (user request 2026-12-19).
+	var sc = get_node_or_null("/root/SCData")
+	if sc != null and _ckpt_path != "" and sc.has(_ckpt_path):
+		var inst_name: String = "ALTI" if key == "alti" else "AIRS"
+		var frames: Array = ScCkpt.instrument_frames(sc.read(_ckpt_path), inst_name)
+		if not frames.is_empty():
+			gauge.face = frames[0]
 	gauge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	viewport.add_child(gauge)
 	_apply_display_texture(get_node("face_" + key) as MeshInstance3D, viewport)
@@ -676,18 +790,25 @@ func _setup_panel(name: String, face_key: String, control: Control, width: int, 
 	return viewport
 
 
-func _setup_screenshot_panels(instrument_profile: Array, layout_name := "f16") -> void:
+func _setup_screenshot_panels(instrument_profile: Array, layout_name := "f16", screen_profile: Array = []) -> void:
+	# MONI/MFDS screens are their own data list; callers that predate the split
+	# pass only instrument_profile, so fall back to it.
+	var screens: Array = screen_profile if not screen_profile.is_empty() else instrument_profile
 	# Right CRT: weapon/sensor status + fuel/damage/target/system (screenshot).
-	if instrument_profile.is_empty() or "mfd_r" in instrument_profile or "stores" in instrument_profile:
+	if screens.is_empty() or "mfd_r" in screens or "stores" in screens:
 		status_display = StatusDisplay.new()
 		status_display.name = "StatusDisplay"
 		status_viewport = _setup_panel("StatusDisplayViewport", "mfd_r", status_display, 512, 512)
 	# ICP/UFC: COM NAV WPN SYS + keypad, rendered on the comm strip.
-	if instrument_profile.is_empty() or "comm" in instrument_profile:
+	if screens.is_empty() or "comm" in screens:
 		icp_display = IcpDisplay.new()
 		icp_display.name = "IcpDisplay"
 		icp_viewport = _setup_panel("IcpDisplayViewport", "comm", icp_display, 512, 160)
 	# ANN warning panel above the HUD: master caution / fire / engine / hydraulics.
+	# MWRN is a FORM:INST instrument, not a screen. The original draws it from the
+	# aircraft's own MWRN SHAP sprite bank; the port renders a procedural panel
+	# instead because the bank's frame semantics are still OPEN (see
+	# .opencode/reports/COCKPIT_TOIMINNOT_TUTKINTA_2026-12-08.md).
 	if instrument_profile.is_empty() or "mwarn" in instrument_profile:
 		ann_display = AnnunciatorPanel.new()
 		ann_display.name = "AnnunciatorPanel"
@@ -774,8 +895,16 @@ func _screen_point(u: float, v: float) -> Vector3:
 
 
 ## Original RAWS scope rectangle on the 320x200 screen for this aircraft.
+## x/y come from the aircraft's own FORM:INST:RAWS:INFO at runtime when the
+## CKPT is available; w/h keep the decoded NORM sizes as the fallback.
 func _raws_rect(layout_name: String) -> Rect2:
-	return RAWS_RECT_F22 if layout_name == "f22" else RAWS_RECT_F16
+	var rect: Rect2 = RAWS_RECT_F22 if layout_name == "f22" else RAWS_RECT_F16
+	var sc = get_node_or_null("/root/SCData")
+	if sc != null and _ckpt_path != "" and sc.has(_ckpt_path):
+		var xy := ScCkpt.info_xy(sc.read(_ckpt_path), "RAWS")
+		if xy.x >= 0 and xy.y >= 0:
+			rect.position = Vector2(xy.x, xy.y)
+	return rect
 
 
 ## Where the original game draws the radar scope (the round scope at the
@@ -797,10 +926,20 @@ func _instrument_rect(key: String, layout_name: String) -> Rect2:
 		"raws":
 			return _raws_rect(layout_name)
 		"alti":
-			return ALTI_RECT_F16
+			return _info_rect("ALTI", ALTI_RECT_F16)
 		"speed":
-			return AIRS_RECT_F16
+			return _info_rect("AIRS", AIRS_RECT_F16)
 	return Rect2()
+
+
+## INFO-derived rect with the decoded-size constant as the fallback.
+func _info_rect(instrument: String, fallback: Rect2) -> Rect2:
+	var sc = get_node_or_null("/root/SCData")
+	if sc != null and _ckpt_path != "" and sc.has(_ckpt_path):
+		var r: Rect2i = ScCkpt.info_rect(sc.read(_ckpt_path), instrument)
+		if r.size.x > 0 and r.size.y > 0:
+			return Rect2(Vector2(r.position), Vector2(r.size))
+	return fallback
 
 
 ## Centre of an original screen rect on the HUD plane.
@@ -817,11 +956,10 @@ func _screen_size_of(r: Rect2) -> Vector2:
 func _pos(lrs: Vector3) -> Vector3:
 	if photo_style:
 		var k := _photo_key(lrs)
-		if k != "":
-			var src: Vector3 = LAYOUT_BASE[k]
-			var gain: Vector2 = PHOTO_GAIN[k]
-			var fx: float = 0.5 + (-src.z) * gain.x
-			var fy: float = 0.5 - (src.y * 2.0 - 1.0) * gain.y
+		if k != "" and PHOTO.has(k):
+			var e: Dictionary = PHOTO[k]
+			var fx: float = e.pos.x
+			var fy: float = e.pos.y
 			return eye_local + Vector3((fx - 0.5) * PHOTO_W,
 				(0.5 - fy) * PHOTO_H + PHOTO_Y, PHOTO_Z)
 	# Aircraft forward is -Z, screen right is -X, up is +Y.
@@ -855,8 +993,16 @@ func _quad(name: String, p: Vector3, sz: Vector2, color: Color, vis := true, pri
 		var k := _key_from_name(name)
 		if k != "":
 			var fs: Vector2 = PHOTO[k].size
-			mi.scale = Vector3(fs.x * PHOTO_W / maxf(sz.x, 0.001),
-				fs.y * PHOTO_H / maxf(sz.y, 0.001), 1.0)
+			# Recessed instrument: scale the whole panel-plane offset by the
+			# recess ratio. That both pushes the quad 0.8 units behind the panel
+			# (z) and keeps it exactly under its cut-out as seen from the eye -
+			# a plane farther away projects toward the screen centre, so a
+			# size-only compensation would leave a gap on the inner edge.
+			var depth_gain: float = (absf(PHOTO_Z) + PHOTO_RECESS_DEPTH) / absf(PHOTO_Z)
+			mi.position = eye_local + (p - eye_local) * depth_gain
+			mi.scale = Vector3(fs.x * PHOTO_W / maxf(sz.x, 0.001) * depth_gain,
+				fs.y * PHOTO_H / maxf(sz.y, 0.001) * depth_gain, 1.0)
+			priority = 60
 	mi.material_override = _mat(color, priority)
 	mi.visible = vis
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -873,6 +1019,7 @@ func _setup_radar_scope(face: MeshInstance3D) -> void:
 	radar_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(radar_viewport)
 	radar_scope = RadarScope.new()
+	radar_scope.fill_background = photo_style
 	radar_scope.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	radar_viewport.add_child(radar_scope)
 	var material: StandardMaterial3D = face.material_override
@@ -909,8 +1056,14 @@ func _label(name: String, p: Vector3, text: String, size: int, color: Color) -> 
 	l.render_priority = 126
 	l.position = p
 	if photo_style:
-		var s := 2.2 if _key_from_name(name) != "" else 1.3
-		l.scale = Vector3(s, s, s)
+		# Comm messages stay a readable overlay; instrument value labels live
+		# inside their recess, behind the panel like the instrument itself.
+		if name == "comm":
+			l.scale = Vector3(1.3, 1.3, 1.3)
+		else:
+			l.render_priority = 65
+			l.position.z -= PHOTO_RECESS_DEPTH
+			l.scale = Vector3(1.0, 1.0, 1.0)
 	add_child(l)
 	return l
 
@@ -978,6 +1131,8 @@ func _process(_dt: float) -> void:
 		radar_scope.sweep_deg = fposmod(scene._sim_time * 6.0, 360.0)
 		radar_scope.contacts.clear()
 		if radar_mode == "AIR":
+			# Full 360° heading-up contacts (the original sweep is forward-only;
+			# for dogfight awareness the port shows contacts all around).
 			for group in [scene.enemies, scene.allies]:
 				for e in group:
 					if e == null or not e.alive or e == p:
@@ -985,10 +1140,13 @@ func _process(_dt: float) -> void:
 					if e.has_meta("nav_visible") and not e.get_meta("nav_visible"):
 						continue
 					var rel: Vector3 = e.global_position - p.global_position
-					if rel.dot(fwd) <= 0.0 or rel.length() > range_m:
+					if rel.length() > range_m:
 						continue
 					var position := Vector2(rel.dot(right), -rel.dot(fwd)) / range_m
 					radar_scope.contacts.append({"position": position,
+						"kind": "enemy" if group == scene.enemies else "ally",
+						"locked": e == scene.get("player_lock"),
+						"range_km": rel.length() / 1000.0,
 						"color": RED if group == scene.enemies else CYAN})
 		else:
 			# AGRD: mission ground targets (screenshot's scan-grid blips).
@@ -996,10 +1154,12 @@ func _process(_dt: float) -> void:
 				if t == null or not t.alive or not t.has_method("center"):
 					continue
 				var rel: Vector3 = t.center() - p.global_position
-				if rel.dot(fwd) <= 0.0 or rel.length() > range_m:
+				if rel.length() > range_m:
 					continue
 				var position := Vector2(rel.dot(right), -rel.dot(fwd)) / range_m
-				radar_scope.contacts.append({"position": position, "color": RED})
+				radar_scope.contacts.append({"position": position, "kind": "ground",
+					"locked": t == scene.get("ground_lock"),
+					"range_km": rel.length() / 1000.0, "color": RED})
 		# Merged RWR overlay: incoming missiles (IR) and enemy radar emitters
 		# as diamonds on their bearing, regardless of the radar mode.
 		radar_scope.threats.clear()

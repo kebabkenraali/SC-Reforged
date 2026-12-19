@@ -14,6 +14,10 @@ kuulu versionhallintaan. Toteutus: `game/scripts/game/mission_vm.gd`, isäntä
 - STRIKE.EXE:n tiedostokohdassa `0x55711` on 209 sanan hyppytaulukko (opkoodit `00`–`d0`),
   jota dispatcher kohdassa `0x54b5e` käyttää: hae käsky, `cmp bx, 0xd0`, hyppää taulukkoon.
   Käsittelijät ovat segmentin `0x548a0` sisäisiä osoitteita.
+  HUOM (2026-12-16, REA): nämä ovat TIEDOSTO-OFFSETTEJA, eivät ajonaikaisia lineaariosoitteita.
+  MZ-otsake on 0x8200 tavua (e_cparhdr=0x820) ja kuva ladataan lineaariseen 0x10000:aan, joten
+  lineaarinen osoite = tiedosto-offset + 0x7E00 (esim. dispatcher 0x56499 -> 0x5E299,
+  toimintotaulu 0x56a0e -> 0x5E80E).
 - Toimintojen (`a1`–`bf`) varsinainen suoritus on funktiossa `0x56499` ja sen omassa
   taulukossa (`0x56a0e`, 31 sanaa).
 - Kaikki 47 tehtävää käyttävät yhteensä 62 eri opkoodia. Alkuperäinen tulkki tuntee 91;
@@ -47,6 +51,7 @@ päätelty; **A** = avoin.
 | `12 n` | vaihda ACC ja muuttuja n | V |
 | `13` | ACC = E | V |
 | `14 n` | tehtävärekisteri n = ACC (n < 8); moottori lukee näitä muualla | V / A (käyttö) |
+| `15 k` | ACC = ACC × (k+1) / 32768 (fixed-point-skaalaus; käsittelijä `0x54c57`: imul (k+1), idiv 0x8000). Datassa 1× (MISN-15A) | V |
 | `20`/`21` | ACC += k / muuttuja n | V |
 | `22 n`, `26 n` | muuttuja n ± n (datassa ei käytetä) | V |
 | `23 n` / `27 n` | muuttuja n += ACC / muuttuja n −= ACC | V |
@@ -54,6 +59,7 @@ päätelty; **A** = avoin.
 | `28`–`2d` | OR, AND, XOR vakiolla / muuttujalla | V |
 | `2e`/`2f` | ACC ×= k / muuttuja n | V |
 | `30`/`31` | ACC ÷= k / muuttuja n | V |
+| `35`/`38` | ei toimintoa (hyppytaulukon arvo on jaettu no-op-exit `0xe5d`, sama kuin `a6`:lla). Vain BASIC.IFF | V |
 | `40 k` / `41 k` | vertaa ACC:ta k:hon / k:ta ACC:hen | V |
 | `42 n` / `43 n` | vertaa ACC:ta muuttujaan n / päinvastoin | V |
 | `44 k` | vertaa E:tä k:hon | V |
@@ -77,9 +83,10 @@ päätelty; **A** = avoin.
 | `a0 k` | odota k sekuntia omistajan ajastimella (E = 1 odotuksen ajan) | V |
 | `a1`–`a5`, `a7`–`ac`, `b1`–`b5`, `bf` | omistajan toiminto, E = tila. Ilman omistajaa E = 0. Toiminto suoritetaan vain, jos omistaja on maailmassa eikä tuhottu | V (rakenne) |
 | `a1` nousu, `a2` lasku SPOTiin, `a3`/`a4`/`a5`/`ac` lento SPOTiin, `a7` hyökkäys, `a8` saattaa, `aa` seuraa, `ab` radioviesti | T |
-| `a9`, `bf` | SPOT-position valmistelu kuten `a1`/`a5` → lento SPOTiin; dekompiloitu `sub_5305A` | T |
-| `b1` / `b2` | liity / irrota muodostelmaan (omistajan osataulukon indeksi) | T |
-| `b3`–`b5` | `sub_52DDB`/`52C9C`: expression-taulun merkinnän ratkaisu ja toiminnon aseet/omistaja | T |
+| `a9`, `bf` | SPOT-position haku (`sub_56fe0(arg, …)`) → lento SPOTiin; tallentavat myös spot-id:n entiteetin kenttään `+0x54`. Ero `a5`:ään (joka hakee myös extra-argumentin SPOT-position) jää entiteettimetodin sisälle | T |
+| `b1` / `b2` | liity / irrota muodostelmaan. Argumentti on **indeksi** mission part-taulukkoon (laskuri `+0x24`, taulukko `+0x26`), ei part-id; arvo välitetään entiteettimetodille komponenttina `<<8` | T |
+| `b3` / `b5` | entiteetin resolointi part-id:llä (`sub_56d61` etsii 85-tavuisten PART-tietueiden tavun `+0x1b`) + entiteetin position seuranta (`sub_56c22`) – rakenteeltaan `a7`:n kaltainen hyökkäys. Resolvoimaton id (esim. `b5 255`) päättyy heti | T |
+| `b4` | SPOT-position haku kuten `a9` (ilman `+0x54`-tallennusta) → lento SPOTiin. Datassa 0 esiintymää | T |
 | `a6` | ei toimintoa tulkissa (reitin kuvaus, jota käytetään muualla) | V |
 | `b6`/`b7`, `b8`/`b9 id` | aseta / tyhjennä osan tilabitti 0x10 / 0x20 | V / A (merkitys) |
 | `be id` | aja toimintofunktion esikäsittely osalle; oma toiminto puuttuu | V / A |
@@ -111,6 +118,11 @@ koska alkuperäinen tarkistaa skriptiehtoja laskeutumisen aikana.
 
 - Toimintofunktion (`0x56499`) tapausten tarkka purku: `a9`, `b1`–`b5`, `bf` sekä se, mitä
   `09`-lisäargumentti tarkoittaa kullekin toiminnolle (esim. `a5 07, 09 0b`).
+  Opkoodikattavuus kokonaisuutena on kuitenkin täysi: `prog_coverage_test`
+  varmistaa, ettei datassa (81 tiedostoa, 8978 käskyä) ole yhtään
+  käsittelemätöntä opkoodia. Auki on isäntäsemantiikka (mitä `a9`/`bf`
+  tekevät toisin kuin `a5`; mitä `b3`–`b5` valmistelevat), ei tulkki.
+  Ks. `docs/HEADLESS_AUDIT_2026-12-11.md` §1.
 - Mitkä moottorin osat lukevat tehtävärekistereitä (`14 n`), tilabittejä 0x10/0x20 (`b6`–`b9`)
   ja globaaleja tavuja (`d0`, `0f`), sekä mikä lista on `80`–`82`:n kohde.
 - Kampanjan GAMEFLOW-tulkki on purettu erikseen: `docs/GAMEFLOW_VM.md`.

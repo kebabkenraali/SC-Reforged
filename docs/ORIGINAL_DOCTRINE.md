@@ -44,6 +44,9 @@ Manual. Both live here as OCR text for development reference:
   destroy both runways; F-18 enemies.
 - Every enemy aircraft comes from the original PART data (side splits make the
   FOE lists); the engine spawns exactly those PART models.
+  [KORJATTU 2026-12-16] The friend/foe split is PART+0x2D (`camp`: 1 = own,
+  0xFF = enemy, 0 = other), REVERSED from STRIKE.EXE (0xB3043 -> 0x55E11).
+  The byte at +0x1C is not an allegiance flag (see MISSION_PLAYABLE §28).
 - Wingman skills and the mission scoring (mission payoff, kill bonuses,
   per-point bonuses) are shown per mission in the Guide.
 
@@ -56,6 +59,9 @@ Manual. Both live here as OCR text for development reference:
 - Escort targets (`a8` escort, e.g. MISN-1A's C-130) are allies even when
   the PART side byte matches the enemy's; protecting them decides the
   mission (MISN-1A failure = "Allowing C-130 to be shot down").
+  [KORJATTU 2026-12-16] The C-130 is camp=1 (own side) in the original data;
+  the escort workaround was needed only because the port read the wrong byte
+  (+0x1C instead of +0x2D). See MISSION_PLAYABLE §28.
 - The cockpit is never silent: every radio message rides a squak and idle
   chatter fills the cruise legs (the original played radio lines and BETTY
   voice warnings throughout the flight).

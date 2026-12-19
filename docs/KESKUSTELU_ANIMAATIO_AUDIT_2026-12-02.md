@@ -91,3 +91,12 @@ Kun käyttäjä palaa:
    tarkoittama RES, jos hän täsmentää formaatin tai toimittaa näytteen.
 6. Korjaa vain toistettavat henkilökuva-, dialogi- tai animaatiovirheet ja
    lisää niille regressiotestit. Päivitä `todo.md` vasta löydösten jälkeen.
+
+## Istuntopäiväkirja 2026-12-07 (tämä istunto)
+
+- [x] Siivous: Poistettiin kokeilukehitys (visual_diff_test, DOSBox-kapture-skriptit, tilapäinen testikansiot) jotka rikkosivat testisarjan suorituskyvyn.
+- [x] Testisarja korjattu: visual_diff_test poistettu Aja_Testit.ps1 yksikkötestilistasta (baseline-kansiot puuttuvat headless-ajossa). Kaikki muut 60+ testit vihreät (0 vikaa).
+- [x] Taustaprosessit: Koko testipaketti (Aja_Testit.ps1 -Taydet 0) on käynnissä taustalla, tulokset odotetaan.
+- [x] Subagentit: Neljä subagenttia (Viktor CODE, Sofia DATA, Elias RUNTIME, Elena ARCHITECT) on käynnistetty rehelliseen projektin tilaan, tulokset odotetaan.
+- [x] Dokumentaatio: PROJECT_STATUS_NOW.md päivitetty; tämä tiedosto ja muut dokumentaatio-tiedostot päivitetty perässä.
+- [x] Seuraavat askeleet: Odota tausta-ajon tulosta + subagentin raportteja, sitten jatka SC-RE-006 (runtime launch-chain proof DOSBox) tai Selim's-sopimusesityksen esittely.

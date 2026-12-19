@@ -66,6 +66,15 @@ func play(file: String, entry := -1, index := 0, loop := true) -> void:
 		var e := Pak.entries(buf)
 		buf = e[entry] if entry < e.size() else PackedByteArray()
 	var seqs := Xmidi.sequences(buf)
+	if seqs.is_empty() and entry < 0:
+		# .ADL files are PAK archives holding one XMIDI per entry: the
+		# caller's index then selects the PAK entry (module), which is how
+		# GAMEFLOW effect 18/26 numbers GAMEFLOW.ADL tunes.
+		var entries := Pak.entries(buf)
+		if index < entries.size():
+			buf = entries[index]
+			index = 0
+			seqs = Xmidi.sequences(buf)
 	if index >= seqs.size():
 		return
 	current = key

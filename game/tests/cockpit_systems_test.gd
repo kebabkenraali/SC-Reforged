@@ -86,8 +86,6 @@ func _initialize() -> void:
 		alti_face.position.distance_to(approved["face_alti"].pos) < 0.01
 		and speed_face.position.distance_to(approved["face_speed"].pos) < 0.01)
 	_check("standby gauges sit low on the panel", alti_face.position.y < -2.0 and speed_face.position.y < -2.0)
-	_check("F-22 radar uses its own original rect",
-		inst._raws_position("f22").distance_to(inst._screen_point((139.0 + 21.5) / 320.0, (104.0 + 16.0) / 200.0)) < 0.01)
 
 	# Armament line: only the store selected in the armament screen is shown.
 	var Hud = preload("res://scripts/game/hud.gd")
@@ -124,6 +122,8 @@ func _initialize() -> void:
 	var f22_raws: MeshInstance3D = f22_inst.get_node("face_raws")
 	_check("F-22 radar at its original RAWS position",
 		f22_raws.position.distance_to(f22_inst._raws_position("f22")) < 0.01)
+	_check("F-22 radar uses its own original rect",
+		f22_inst._raws_position("f22").distance_to(f22_inst._screen_point((139.0 + 21.5) / 320.0, (104.0 + 16.0) / 200.0)) < 0.01)
 	_check("F-22 has no ALT/KTS gauges", f22_inst.get_node_or_null("face_alti") == null
 		and f22_inst.get_node_or_null("face_speed") == null and f22_inst.alti_label == null)
 	_check("F-22 has the warning panel", f22_inst.get_node_or_null("face_mwarn") != null)

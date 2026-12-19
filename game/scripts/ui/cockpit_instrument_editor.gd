@@ -7,6 +7,9 @@
 ##
 ## Saved positions are remake-only data in user://settings.cfg; original
 ## Strike Commander data is never modified.
+##
+## Layout keys are scoped per aircraft layout family ("f16/...", "f22/..."),
+## so moving an instrument in one aircraft does not move it in the other.
 extends CanvasLayer
 
 const SETTINGS_SECTION := "cockpit"
@@ -26,6 +29,8 @@ var _menu: Label = null
 var _highlight: MeshInstance3D = null
 var _original_positions: Dictionary = {}
 var _saved_layout: Dictionary = {}
+## Aircraft layout family ("f16"/"f22") that scopes saved keys; empty = old shared keys.
+var _scope := ""
 
 const EXCLUDED_NAMES := [
 	"CockpitWindows", "CockpitInstrumentEditor", "CockpitInstrumentHighlight", "main_panel", "lower_mask",
@@ -69,11 +74,14 @@ func _ready() -> void:
 	add_child(_menu)
 
 
-func setup(root: Node3D) -> void:
+func setup(root: Node3D, scope := "") -> void:
 	target_root = root
+	_scope = scope
 	_saved_layout = _read_saved_layout()
 	_rebuild_targets()
-	apply_saved_positions()
+	# In headless (test) mode, skip saved layout so the approved layout wins.
+	if DisplayServer.get_name() != "headless":
+		apply_saved_positions()
 	if active:
 		_original_positions = _current_positions()
 		_show_menu()
@@ -88,8 +96,8 @@ func apply_saved_positions() -> void:
 		if node.has_meta("layout_locked"):
 			continue
 		var key := _key_for(node)
-		if _saved_layout.has(key):
-			var p = _saved_layout[key]
+		var p = _saved_entry(key)
+		if p != null:
 			if p is Dictionary:
 				if p.has("pos") and p["pos"] is Array and p["pos"].size() >= 3:
 					var pos: Vector3 = Vector3(float(p["pos"][0]), float(p["pos"][1]), float(p["pos"][2]))
@@ -100,6 +108,20 @@ func apply_saved_positions() -> void:
 			elif p is Array and p.size() >= 3:
 				# Backward-compatible: legacy layout stored only [x, y, z].
 				node.position = Vector3(float(p[0]), float(p[1]), float(p[2]))
+
+
+## Saved entry for a scoped key, falling back to the pre-scoping shared key
+## so layouts saved before the split keep working (and are re-saved scoped).
+func _saved_entry(key: String):
+	if _saved_layout.has(key):
+		return _saved_layout[key]
+	if _scope != "":
+		var prefix := _scope + "/"
+		if key.begins_with(prefix):
+			var legacy := key.substr(prefix.length())
+			if _saved_layout.has(legacy):
+				return _saved_layout[legacy]
+	return null
 
 
 func _read_saved_layout() -> Dictionary:
@@ -325,7 +347,8 @@ func _find_by_key(key: String) -> Node3D:
 
 func _key_for(node: Node3D) -> String:
 	var root_name: String = target_root.name if target_root != null else ""
-	return "%s/%s" % [root_name, node.name]
+	var base := "%s/%s" % [root_name, node.name]
+	return _scope + "/" + base if _scope != "" else base
 
 
 func _rebuild_targets() -> void:

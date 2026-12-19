@@ -136,11 +136,11 @@ func _initialize() -> void:
 func _capture_visual_step(conversation_index: int, step_index: int, opcode: int) -> void:
 	if opcode not in [0x01, 0x02, 0x03, 0x04, 0x0a, 0x0b, 0x0e, 0x0f, 0x11]:
 		return
-	# The step signal fires after one frame; choice buttons created by the
-	# player are laid out on the next frames. Without this wait the 0e wingman
-	# screen was captured fully black (51 identical 6397-byte images).
-	await process_frame
-	await process_frame
+	# Capture synchronously: a signal handler with awaits does not block the
+	# emitter, so the player would advance (free choice buttons, next line)
+	# during this wait and the shot would show the wrong state under this
+	# step's name. The player now waits two frames before emitting, so the
+	# laid-out state is already on screen when this handler runs.
 	visual_states_captured += 1
 	var name := "dialogue/conv_%03d_step_%04d_op_%02x" % [conversation_index, step_index, opcode]
 	if not _shot(name):

@@ -1,6 +1,6 @@
 # MISN-10C – tehtävämääritys
 
-Automaattinen rakenteellinen tiivistelmä 24.11.2026. Lähde: pelaajan oman
+Automaattinen rakenteellinen tiivistelmä 2026-12-11. Lähde: pelaajan oman
 asennuksen `MISSIONS/MISN-10C.IFF`. Ei alkuperäistä vuoropuhelua.
 
 ## Perustiedot
@@ -56,5 +56,5 @@ asennuksen `MISSIONS/MISN-10C.IFF`. Ei alkuperäistä vuoropuhelua.
 ## Tapahtumaketju, onnistuminen ja riskit
 
 - Lopetuskoodit PROGissa: ei näy suoraan
-- Avoimet/osittain avoimet opkoodit: 0xB6, 0xB8
+- Avoimet/osittain avoimet opkoodit: ei tiedossa
 - Testiriski: tarkista kohtausten aktivointi ja osien herätys, jos tehtävässä on useita lepääviä osia tai maakohteita.

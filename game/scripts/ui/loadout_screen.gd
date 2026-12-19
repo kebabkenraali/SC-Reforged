@@ -54,9 +54,25 @@ const HARDPOINTS := {
 	],
 }
 
-## Original weapon-loading screen (OPTIONS.IFF screen 15). Its background is
-## the only picture on this screen - no model-asset aircraft is drawn over it.
+## Original weapon-loading screen (OPTIONS.IFF screen 15; F-22: screen 32 of
+## OPTIONS2). Its background is the painted aircraft - no model-asset
+## aircraft is drawn over it. Loaded weapons are drawn on the airframe as
+## the original EXTR overlay sprites (libRealSpace weapon_pylones table,
+## F-16 stations: left tip, right tip, left wing, right wing).
 const LOADOUT_SCREEN_ID := 15
+const LOADOUT_SCREEN_ID_F22 := 32
+const PYLONS_F16 := [
+	{"SWINDERJ": [4], "SWINDERM": [6]},
+	{"SWINDERJ": [5], "SWINDERM": [7], "AMRAAM": [1]},
+	{"SWINDERJ": [40], "SWINDERM": [41], "AMRAAM": [2, 3], "DURANDAL": [14, 15, 16],
+		"MK20": [20, 21, 22], "AGM-65D": [8, 9, 10], "MK82": [26, 27, 28],
+		"GBU-15G": [32], "POD": [34, 35, 36]},
+	{"DURANDAL": [17, 18, 19], "MK20": [23, 24, 25], "AGM-65D": [11, 12, 13],
+		"MK82": [29, 30, 31], "GBU-15G": [33], "POD": [37, 38, 39]},
+]
+
+var _bg_rect: TextureRect = null
+var _drawn_weapons := 0
 
 const RACK_CATEGORIES := [
 	{"name": "air", "label": "AIR-TO-AIR", "weapons": ["SWINDERM", "SWINDERJ", "AMRAAM"], "color": Color(0.3, 0.7, 1.0)},
@@ -155,25 +171,76 @@ func _ready() -> void:
 ## Draws the original 320x200 weapon-loading screen art (shape 91 of
 ## OPTSHPS.PAK) behind the 3D aircraft, using the same palette-index layering
 ## as the base screens. Missing original data leaves the dark fallback intact.
-func _build_original_background() -> void:
+func _screen_id() -> int:
+	return LOADOUT_SCREEN_ID_F22 if _profile == "f22" else LOADOUT_SCREEN_ID
+
+
+func _compose_background() -> Image:
+	_drawn_weapons = 0
 	var gf = Art.gameflow()
-	var s = gf.screens.get(LOADOUT_SCREEN_ID)
+	var s = gf.screens.get(_screen_id())
 	if s == null or s.back_shapes.is_empty():
-		return
+		return null
 	var pal: PackedColorArray = Art.palette("opt", s.back_pals + [s.fore_pal])
 	var canvas := Art.new_canvas()
 	for shp in s.back_shapes:
 		var fr: Array = Art.frames("opt", shp)
 		if not fr.is_empty():
 			Art.blit(canvas, fr[0], Vector2i.ZERO)
-	var rect := TextureRect.new()
-	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	rect.stretch_mode = TextureRect.STRETCH_SCALE
-	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	rect.texture = ImageTexture.create_from_image(Art.canvas_image(canvas, pal))
-	add_child(rect)
+	# Loaded weapons on the airframe (EXTR overlay sprites; F-16 screen).
+	# The variant picks the drawing for how many of that weapon the station
+	# carries (tips hold one, wings up to three tiers).
+	if _profile == "f22" and s.has("extr"):
+		# Tactical screen 32 EXTR (measured by shape_probe): [0]=backdrop,
+		# [1]=AMRAAM bay drawing (43px at y82), [2]/[3]=AIM-9 variants (y72).
+		# J/M assignment follows EXTR_ID order (37->shape1, 39->shape3);
+		# visually unverified which variant is J vs M (cosmetic only).
+		var f22_map := {"AMRAAM": 1, "SWINDERJ": 2, "SWINDERM": 3}
+		for wname in f22_map:
+			if int(_loadout.get(wname, 0)) <= 0:
+				continue
+			var eidx: int = int(f22_map[wname])
+			if eidx < 0 or eidx >= s.extr.size():
+				continue
+			var ffr: Array = Art.frames("opt", int(s.extr[eidx][1]))
+			if not ffr.is_empty():
+				Art.blit(canvas, ffr[0], Vector2i.ZERO)
+				_drawn_weapons += 1
+	elif _profile == "f16" and s.has("extr"):
+		for idx in mini(4, _hardpoints.size()):
+			var hp: Dictionary = _hardpoints[idx]
+			for wname in hp.get("used_by", {}):
+				var ids: Array = PYLONS_F16[idx].get(wname, [])
+				if ids.is_empty():
+					continue
+				var variant: int = int(ids[mini(int(hp.used_by[wname]) - 1, ids.size() - 1)])
+				if variant < 0 or variant >= s.extr.size():
+					continue
+				var wfr: Array = Art.frames("opt", int(s.extr[variant][1]))
+				if not wfr.is_empty():
+					Art.blit(canvas, wfr[0], Vector2i.ZERO)
+					_drawn_weapons += 1
+	return Art.canvas_image(canvas, pal)
+
+
+func _build_original_background() -> void:
+	var img := _compose_background()
+	if img == null:
+		return
+	if _bg_rect == null:
+		_bg_rect = TextureRect.new()
+		_bg_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_bg_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_bg_rect.stretch_mode = TextureRect.STRETCH_SCALE
+		_bg_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_bg_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		add_child(_bg_rect)
+	elif _bg_rect.get_parent() == self:
+		# setup_for_mission may have created it before _ready's plain
+		# background; re-append so it sits above that, below the panels.
+		remove_child(_bg_rect)
+		add_child(_bg_rect)
+	_bg_rect.texture = ImageTexture.create_from_image(img)
 
 
 func _build_racks(parent: VBoxContainer) -> void:
@@ -285,8 +352,9 @@ func _refresh_loadout() -> void:
 	for hpd in hp_defs:
 		var hp: Dictionary = (hpd as Dictionary).duplicate()
 		hp.used = 0
+		hp.used_by = {}
 		_hardpoints.append(hp)
-	
+
 	for wname in _loadout:
 		var remaining: int = int(_loadout[wname])
 		for hp in _hardpoints:
@@ -296,6 +364,7 @@ func _refresh_loadout() -> void:
 				var can_take: int = min(remaining, int(hp.max) - int(hp.used))
 				if can_take > 0:
 					hp.used += can_take
+					hp.used_by[wname] = int(hp.used_by.get(wname, 0)) + can_take
 					remaining -= can_take
 	
 	# Show the loaded count on each rack button so the selection is visible.
@@ -307,6 +376,12 @@ func _refresh_loadout() -> void:
 				btn.set_meta("base_text", base)
 				var n: int = int(_loadout.get(wname, 0))
 				btn.text = base if n == 0 else "%s  x%d" % [base, n]
+
+	# Redraw the airframe picture with the weapons now on the stations.
+	if _bg_rect != null:
+		var img := _compose_background()
+		if img != null:
+			_bg_rect.texture = ImageTexture.create_from_image(img)
 
 
 func _refresh_inventory_display() -> void:
@@ -376,11 +451,44 @@ func setup_for_mission(camp: Object, model: String, inventory: Dictionary) -> vo
 	plane_model = model
 	_profile = _get_aircraft_profile()
 	_available = inventory.duplicate()
-	# Start empty: a pre-filled default filled every station, so no weapon
-	# could ever be added and the player could not change the configuration.
 	_loadout = {}
+	# Pre-fill the FORM LOAD preset effect 16/2b selected (the original's
+	# applyDefaultLoadout), clamped to stock, pairs and free stations.
+	# The player can still change everything afterwards.
+	_apply_preset()
 	_refresh_loadout()
 	_refresh_inventory_display()
+
+
+## FORM LOAD weapon indexes follow the campaign stock order (campaign.WEAPONS).
+const PRESET_WEAPONS := ["SWINDERJ", "SWINDERM", "AGM-65D", "DURANDAL", "MK20", "MK82", "GBU-15G", "POD", "AMRAAM"]
+
+
+func _apply_preset() -> void:
+	if campaign == null:
+		return
+	var gid_val = campaign.get("weapon_loadout_id")
+	var gid: int = 255 if gid_val == null else int(gid_val)
+	if gid == 255:
+		return
+	var preset: Array = Art.gameflow().loadouts.get(gid, [])
+	for pair in preset:
+		var wi: int = int(pair[0])
+		var cnt: int = int(pair[1])
+		if wi < 0 or wi >= PRESET_WEAPONS.size():
+			continue
+		var wname: String = PRESET_WEAPONS[wi]
+		# Clamp to stock pairs only, like the automated preset path: the
+		# port's shared-station occupancy is coarser than the original's
+		# per-weapon station ranges (a preset can carry 12+12 bombs), so
+		# station capacity must not drop preset weapons here. Capacity is
+		# still enforced for manual adds via _free_slots.
+		cnt = mini(cnt, int(_available.get(wname, 0)))
+		cnt -= cnt % 2
+		if cnt <= 0:
+			continue
+		_loadout[wname] = int(_loadout.get(wname, 0)) + cnt
+		_available[wname] = int(_available.get(wname, 0)) - cnt
 
 
 func get_loadout() -> Dictionary:

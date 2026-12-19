@@ -5,132 +5,34 @@ ei ollut sellaista tiedostoa ennen tätä tehtävää. Laajempi pelin kehityksen
 tilanne ja muut backlogit säilyvät `SUUNNITELMA.md`- ja
 `docs/ANIMAATIOT_JA_KESKUSTELUT_SUUNNITELMA.md`-tiedostoissa.
 
-## Rajaus
+## Prioriteetti-indeksi (2026-12-19)
 
-- [x] Älä aja yhtään lentotehtävää, autopilottia tai lentovaiheen
-  kampanja-automaatiota.
-- [x] Rajaa ajo animaatioihin, keskusteluihin, henkilöhahmojen kuviin sekä
-  niiden käyttämiin alkuperäisresursseihin.
-- [x] Älä kopioi alkuperäisiä peliassetseja tai alkuperäistä keskustelutekstiä
-  versionhallintaan.
+Rehellinen arvio: `docs/PROJEKTIARVIO_2026-12-18.md`. Valmiit kohdat ovat
+arkistossa `docs/todo_arkisto_2026-12-18.md`.
 
-## Lähtötaso ja toteutetut tutkimukset
+P0 - estää "tehtävät pelattavissa päästä päähän" -hyväksynnän:
+- DOS-ajotodiste 0.74-reitillä: HUD luettavaksi, NAV-laskurin vaihtumishetki (3a), laskeutuminen (3b).
+- Taisteluselviytyminen: väistöpolitiikka vs. hyväksytty letaalisuus (käyttäjäpäätös).
+- E2:n lopetusehto, kun pelaaja laskeutuu ja maali jää eloon (käyttäjäpäätös).
+- MISN-11A: sentry-AWACS suojeltuna (AI/päätös).
 
-- [x] Peruspelin `conversation_test`: 256 PAK-merkintää, 17 FACE-resurssia,
-  2 338 tekstiriviä ja 1 717 lähikuvaa; ei puuttuvia kasvoja tai dekoodausvikoja.
-  Ainoa puuttuva ääni on tunnettu alkuperäisviite `2AI437`.
-- [x] Tacticalin `conversation_test --tactical`: 256 CONV2-merkintää,
-  19 FACE-resurssia, 1 332 tekstiriviä ja 736 lähikuvaa; ei puuttuvia kasvoja
-  eikä dekoodausvikoja. `1FA038` puuttuu keskustelun 111 lähdeäänestä, mutta
-  naapurit `1FA037` ja `1FA039` ovat saatavilla; molemmat tunnetut puutteet
-  käyttävät rajattua tekstiajoitus-fallbackia.
-- [x] Näkyvä peruspelin sweep: 241 aktiivista keskustelua 256 PAK-merkinnästä
-  kahdessa osassa (160 + 81), 407 ruutu-/ehtotilaa ilman tyhjiä kuvia.
-  `shots/dialogue_audit_20261202`: 407 ruutukuvaa, 2 860 dialogikuvaa.
-- [x] Näkyvä Tactical-sweep: 118 aktiivista keskustelua, 247 ruututilaa,
-  1 462 tilakuvaa + 118 dialogin loppukuvaa, `failures=0`.
-  Kuvat: `shots/dialogue_audit_20261202/tactical` (247 + 1 580).
-- [x] `cutscene_vm_test`: aikajanatestit läpi, `failures=0`; huomioi
-  159 ObjectDB-vuotoilmoitusta lopussa.
-- [x] RES-tutkimus: alkuperäisen asennuksen juuressa ei ole erillistä
-  `.RES`-tiedostoa, eikä `assetit`-inventaarion `.RES`-nimihaku tuottanut
-  osumia. Dokumentoitu resurssipolku on `SC.dat` → ISO-9660 → TRE/PAK/IFF/SHP/
-  VOC. Avoin kohta: käyttäjän tarkoittama `RES` voi tarkoittaa muuta kuin
-  tiedostopäätettä; tarkka näyte/formaattinimi tarvitaan.
-- [x] Ghidra-ympäristön tarkistus: Ghidra-projektia, Ghidra-ohjelmatiedostoja,
-  `ghidraRun`/`analyzeHeadless`-komentoja tai Ghidra MCP -toimintoja ei ollut
-  käytettävissä. Nykyiset lähdeviitteet ovat Capstone-disassembly ja
-  Unicorn-cutscene-jäljet; Ghidra-dekompilointia ei ole tehty.
-- [x] Korjaa `render_tl.py`:n `CREDITS.IFF@offset`-tuki; MID33/34/36 tuottivat
-  viiden näytekuvan renderöinnit.
-- [x] Lisää `record_video.py`:hin `--out-root` ja `--samples`, sekä
-  `compare.py`:hin tallennetun display-listan vertailutila. MID5:n neljä
-  vertailukohtaa täsmäsivät Godotiin (0,0 % eroa); tätä ei lasketa tuoreeksi
-  DOS-emulaattoriajoksi.
+P1 - tärkeä parannus:
+- on_leave @5 -semantiikka ja toteutus.
+- HUD:n alkuperäisrakenne + COCKPIT_DOS_SPECin kohdat (a) MONI-ikkunat, (b) INST-rectit, (c) HUD.IFF.
+- MWRN/HUD alkuperäiskuvat käyttöön.
+- Kill cam / missile cam.
+- landing_guidance_test -ristiriita.
+- Manuaalinen ihmislento MISN-1A:sta debriefiin.
+- Matriisin toistokynnys.
+
+P2 - syvyys:
+- Stubi -> moduuli -mappaus ajonaikaisella dumpilla; REQU-mappaus; a5:n toinen SPOT; Ghidra-kutsujen tavukuvio; dokumenttien audit-korjaukset.
+
+P3 - myöhemmin:
+- RES-tunnistus (odottaa käyttäjän näytettä); puuttuvat todisteartefaktit.
 
 ## Seuraavat tehtävät
 
-- [x] Tarkasta silmämääräisesti kaikki peruspelin ja Tacticalin keskustelukuvat
-  pienissä erissä; kirjaa jokainen rajautunut, tyhjä tai väärän paletin hahmo.
-  → 2026-12-07 ohjelmallinen kattavuus valmis (erät 1–3); lopullinen
-  esteettinen hyväksyntä jää käyttäjälle.
-  → 2026-12-07 osa 1: 5094 kuvaa ajettu läpi ohjelmallisesti (2860 perus-dialogi,
-  407 perus-huonetta, 1827 tactical). Lippuja 53: 51 × samanlainen musta
-  ensiruutu `conv_N_step_0000_op_0e.jpg` (identtinen 6397 B; op_0e on
-  dokumentoitu tuntemattomaksi 2 tavun opcodeksi) ja 2 × lähes musta
-  tactical-huonesprite (stage_08_screen_01_sprite_037/038, 5792 B, mean 0.9).
-  Huonetaustat: 407/407 ilman lippua. Silmämääräinen näyte
-  `dialogue\conv_165_step_0000_op_0e.jpg` = täysin musta ruutu. Ei korjattu
-  ilman alkuperäisvertailua; jatka seuraavassa erässä.
-  Raportti: `C:\Users\mipoi\AppData\Local\Temp\opencode\sc-image-triage.tsv`.
-  → 2026-12-07 osa 2 (väri/ihosävy): 4440 dialogikuvaa mitattu (2860 perus,
-  1580 tactical). Perus: kylläisyysmediaani 0.243, "ei ihosävyä" 28,
-  haalistuneita 35, ylikylläisiä 119. Tactical: mediaani 0.257, 23 / 23 / 105.
-  Ääripäät ovat pimeitä kohtauksia ja op_0e-mustia ruutuja; näyte
-  `conv_053_step_0008_op_0a.jpg` on pimeä huone, ei väärä paletti.
-  Raportti: `C:\Users\mipoi\AppData\Local\Temp\opencode\sc-image-triage2.tsv`.
-  → 2026-12-07 osa 3 (keskustelukohtainen kattavuus): 359 keskustelua
-  ryhmiteltynä; jokaisessa vähintään yksi kuva, jossa on ihosävypikseleitä
-  (0 keskustelua ilman kasvoja). Havaittavat poikkeamat rajoittuvat
-  op_0e-mustiin ensiruutuihin ja kahteen pimeään tactical-huonespriteen;
-  ei kirjattavia rajautumia tai väärän paletin hahmoja.
-- [x] Vaihtoehtoiset dialogihaarat: toteutettu `--choice=N` näkyvään sweepiin
-  (`conversation_player.auto_choice` + `visual_sweep.gd`). Ajetaan ikkunallisena,
-  esim. `-- --demo --choice=1 --limit-conversations=40`; tässä ympäristössä
-  sweep vaatii ikkunan, joten ajo on vielä tekemättä.
-- [x] Vahvista kuvista, että leveät hahmot näkyvät kokonaan kaikissa
-  ruutu-/ehtotiloissa; automaattinen nollakuvaus ei todista sommittelun laatua.
-  → 2026-12-07: 4440 dialogikuvaa mitattu (2860 perus, 1580 tactical).
-  Sisältöraja ei osu kuvan reunaan yhdessäkään (0 × edge, 0 × full-width).
-  Tämä todistaa, ettei hahmoja ole leikattu vaakasuunnassa; sommittelun
-  esteettinen laatu jää edelleen erilliseksi avoimeksi kohdaksi.
-  Raportti: `C:\Users\mipoi\AppData\Local\Temp\opencode\sc-wide-char.tsv`.
-- [x] Aja `conversation_test.gd` sekä `--tactical`-tila uudelleen nykyisellä
-  työpuulla ennen muutoksia, sillä testiskriptiin tehtiin viime kierroksella
-  muutoksia testitulosten kirjaamisen jälkeen.
-  → 2026-12-07 uudelleenajo (vahvistettu uudelleen): `--tactical` 256 CONV2,
-  19 FACE, failures=0. Perus: exit=0 failures=0 (256 keskustelua,
-  17 FACE, 2338 riviä, 1717 lähikuvaa, 0 puuttuvaa ääntä, 0 dekoodausvikaa,
-  2AI437 whitelistattu); `--tactical` exit=0 failures=0 (256 CONV2,
-  19 FACE, 1332 riviä, 736 lähikuvaa, 0 puuttuvaa ääntä, 0 dekoodausvikaa,
-  1FA038 tunnettu whitelist). Ei muutoksia työpuuhun.
-- [x] Vertailtu kaikki 40 MID-/EST-/TRANS-aikajanaa tallennettuun display-listaan
-  `--trace-reference`-tilassa (`tools/cutscenes/compare_all.py`, 6 näytettä/aikajana,
-  tulokset `tmp/vertailu.txt` ja kuvakoosteet `tmp/vertailu/<nimi>/sheet.png`).
-  Tulos: 36/40 aikajanaa ≤ 1,4 % ero; `mid12` 0,8 %, `mid15` 0,2 %,
-  `trans*` 0,1–1,4 %; `mid1` 24,0 % tutkittiin erikseen:
-  - Ero oli tarkalleen alaosa (rivit 152–199), jonka kirjoittaa `draw` ikkunapintaan `fd2a`.
-  - DOS-emulaattori (`reference.py`) antoi alkuperäisen ruudun: **emulaattori vs.
-    meidän VM = 0,0 %** eli oma cutscene-toistomme on tarkka.
-  - Syy oli `render_tl.py`-referenssirenderöijässä: se ei rajannut piirtoa pinnan
-    ikkunaan (`surface`-rect). Korjattu: ikkunarajaus `put()`iin ja shade-haaraan.
-    Korjauksen jälkeen **emulaattori vs. render_tl = 0,0 %**.
-  - Uudelleenvalidointi korjatulla render_tl:llä kaikilla 40 aikajanalla
-    (samat aikaleimat, ei uusia Godot-ajoja): `mid1` 0,0 %; jäljellä vain
-    `mid12` 0,8 %, `mid15` 0,2 % ja `trans*` 0,1–1,4 % (esim. trans2: 217 px
-    alueella 115–186 × 69–114 – pieni elementti, todennäköisesti kehysajoitus).
-  - `trans2` tarkistettiin myös DOS-emulaattorilla (t=2707): **emulaattori vs.
-    meidän VM = 0,0 %**, emulaattori vs. vanha render_tl = 0,3 %. Jäljelle jäävät
-    pienet erot ovat referenssirenderöijän likiarvoja, eivät remaken.
-  - Kuvakoosteet koottu selattavaksi: `tmp/vertailu/index.html` (avattu
-    käyttäjän selaimeen). Silmämääräinen hyväksyntä on nyt käyttäjän tehtävissä.
-- [x] Selvitetty `cutscene_vm_test`in ObjectDB-varoitus (7.12.2026):
-  `--verbose` näyttää 158 RefCounted-instanssia ≈ 4 per aikajana (40 aikajanaa).
-  Minimaalinen koetiedosto (`game/tools/leak_probe.gd`), joka luo ja vapauttaa
-  ShaderMaterialin + ImageTexturen, **ei vuoda** – vika ei ole yleisessä
-  tekstuurien luonnissa. VM:n omien viitteiden eksplisiittinen siivous
-  (äänet, puskurit, tekstuurit) ei myöskään muuttanut määrää (159 → 159), joten
-  loput viittaukset jäävät moottorin palveluille/staattisille välimuisteille
-  prosessin loppuun asti. Ei pelillistä vaikutusta; ei korjaustoimenpiteitä.
-- [x] Korjaa vain toistettavat virheet ja lisää niille regressiotestit.
-  → 2026-12-07: toistettava havainto: `op_0e`-ensiruudut olivat mustia
-  (51 identtistä 6397 B kuvaa). Syy: `visual_sweep._capture_visual_step` otti
-  kuvan ennen kuin `_ask`-valintanapit oli aseteltu. Korjattu odottamalla
-  kaksi framea (sama kuin `_capture_room`). `--check-only` exit 0.
-  Vaatii ikkunallisen sweep-ajon uudelleen vahvistukseksi.
-  → 2026-12-07: kaksi pimeää tactical-huonespriteä (stage_08_screen_01_sprite_037/038)
-  tarkastettu silmämääräisesti – ne ovat lähes mustia lähdekuvia (mean 0.9),
-  eivät renderöintivirheitä. Muita toistettavia virheitä ei ole avoinna.
 - [ ] Ghidra: kun ohjelma/MCP on saatavilla, tutki `OPTTEST.EXE`- ja
   `TOPTTST1.EXE`-tiedostojen keskustelu-, hotspot- ja kuvarutiinien kutsujat
   sekä symboli-/merkkijonoviitteet; kirjaa osoitteet, varmuustaso ja vertailu
@@ -176,12 +78,6 @@ tilanne ja muut backlogit säilyvät `SUUNNITELMA.md`- ja
   Godotin omat `openxr_action_map.res`-tiedostot (eivät pelidataa).
   RES ei siis viittaa 3DO-levyn tiedostoon – jää auki, kunnes käyttäjä antaa
   näytteen tai tarkentaa (resurssimoduuli vs. tiedostopääte).
-- [x] Päivitä tämä lista ja `docs/JATKOSUUNNITELMA_10H.md` tulosten mukaan.
-- [x] Jatka vasta käyttäjän palattua; älä aja lentotehtäviä.
-  → 2026-12-07: käyttäjä on palannut; työ jatkuu tässä istunnossa. Jäljellä
-  olevat kohdat (RES, Ghidra-kutsujat) odottavat käyttäjän näytettä tai
-  DOSBox-tyylistä ajoympäristöä.
-
 ## 10 tunnin järjestys
 
 Käytä `docs/JATKOSUUNNITELMA_10H.md`-tiedoston tuntijakoa: lähtötaso 0,5 h;
@@ -213,3 +109,258 @@ Käyttäjältä tarvittavat havainnot:
 1. RES-näyte tai tarkenne, jos RES tarkoittaa muuta kuin tiedostopäätettä.
 2. Ikkunallinen sweep-ajo (tai lupa ajaa se) op_0e-kuvien vahvistamiseen.
 3. Keskustelu- ja briefing-kuvien esteettinen lopullinen hyväksyntä.
+
+## Istuntopäiväkirja 2026-12-11 (headless RE)
+
+- [ ] DOS-riippuvaiset (erillinen sessio, ESC ensin OPTTEST-valikossa): PART-taulu, Save Matrix, DOS-snapshotit. Ks. `docs/SPRINT_1_DOS_REFERENCE.md`.
+## Istuntopäiväkirja 2026-12-11 (jatko: presetit, dispatcher, musiikki)
+
+- [ ] DOS-riippuvaiset edelleen auki (PART, Save Matrix, snapshotit, REQU-semantiikka, SPOT-DOS-ehto).
+
+## Istuntopäiväkirja 2026-12-11 (jatko 3: tallennus + keskustelusensus)
+
+- [ ] DOS-riippuvaiset edelleen auki; JDYN-integraatio erillinen iso työ.
+## Istuntopäiväkirja 2026-12-15 (mission playability -suunnitelma, @sc-reforged)
+
+Lähteet: docs/MISSION_PLAYABLE_PIPELINE_ANALYSIS_2026-12-14.md (osiot 9, 11-13),
+tmp/all_flights_results_2026-12-14.csv (74 tehtävän matriisi), docs/HEADLESS_AUDIT_2026-12-11.md,
+docs/PROG_VM.md, tmp/repeatability/summary.csv.
+
+- [ ] Selvitä miksi vartioitu @5-lohko tarvitaan mutta a0-odotuksen jälkeen tuleva tuho ei saisi laueta:
+  epäily (HYPOTEESI): a0-odotus ei valmistu globaalissa kontekstissa alkuperäisessä VM:ssä. Koe:
+  vm_wait ei valmistu global-omistajalle TAI oikea on_leave-suoritus, sitten 9AA/13B/1C/7D uusiksi toistoin;
+  pass: 9AA/13B eivät kuole teardowniin ja 1C/7D eivät regressoi.
+- [ ] Toteuta varsinainen on_leave-suoritus: tunnista leave-siirtymä _update_scenes:ssä ja aja @5-lohko
+  kerran (nyt ne ohitetaan kokonaan). Avoin: kerran poistuessa vs joka tik ulkopuolella - ratkaise
+  DOS-todisteella tai @copilotin vastauksella.
+- [ ] AGM-lukon menetys lähietäisyydellä: hystereesi (_ap_egress) on käytössä; jos 1B/NO_RESULT-klusteri
+  ei parane, lisää standoff-laukaisu heti kun lukko syntyy (>6 km) ennen syöksyä.
+- [ ] SAM-selviytyminen (MISN-8A/8B/8C/8X kuolevat 2x90 dmg, esim. STASAMLN): joko autopilotin
+  väistöliike tai hyväksytty letaalisuus - päätös @copilotilta.
+  → 2026-12-16 lisähavainto: autoland-klusterin 5 kuollutta tehtävää (9AA/7A/7C/12A/14A) eivät
+  kuolleet SAM:iin vaan vihollisen ILMATAISTELUOHJUKSIIN: 9AA TORNCG 2x70, 7A F-15 2x70,
+  7C F-15 2x70, 14A F-15 2x70, 12A MIG29 70 + 3x12 tykki. Sama päätösluokka (väistö vs
+  hyväksytty letaalisuus) koskee siis myös ilma-ammuntaa, ei vain SAM:ia.
+- [ ] MISN-6D:n jumitus (6024 s ilman päätöstä): lisää lokitus (aktiivinen PROG-lohko + kohde-etäisyyden
+  trendi) ja aja uudelleen; pass: joko MISSION OVER tai yksiselitteinen juuttumisen syy lokissa.
+  → 2026-12-15 kaksi ajoa --log --ap_debug: molemmat MISSION OVER failed ("Aircraft lost"), jumi EI
+  toistunut. Syy lokista: loputon ilmajahtaus (AWACS-kohde 700 m, aspect 22-34, lock=false, left=5 ei
+  vähene), nopeus 85->42 m/s nousussa (tgt_y 9300 m) -> stall, hp 30->-40. Sama mekanismi kuin
+  NO_RESULT-klusterin 9 loputtomassa jahtauksessa. Myös wingman F-16DES kipusi 13 km korkeuteen
+  (slot_err 5000). Seuraava askel: break-off kun lukkoa ei synny tai nopeus laskee nousussa.
+  → 2026-12-16 determinismikorjauksen jälkeen (--seed=1234 --log --det, 2 ajoa): DET-vertailu PASS
+  (675 framea, 0 kenttäeroa). Lopputulos: MISSION OVER failed sim~3189 s - jahtaus A-10:een
+  tgt_y=7269 m, dist ~600 m, aspect=100, lock=false, gun=false; nopeus 135->58 m/s nousussa
+  (7 km), runko 8% -> -72%. Break-off-politiikka odottaa käyttäjän päätöstä (kanavajono);
+  ei muutettu omin päin.
+- [ ] DOS-oracle MISN-1A: kaappaa alkuperäisestä flag-12 asetushetki, C-130:n a2+taksi valmistuminen,
+  "Restricted Airspace" -scene-säde ja waypoint-saapumisen määritelmä (AREA vs portin 6000 m).
+  → 2026-12-16 DOS-ORACLE OSA 1 PASS: MISN-1A lentää alkuperäisessä pelissä (GOG DOSBox 0.74,
+  tmp/dos_oracle/dosbox_oracle.conf) ja kuvasarjat on tallennettu (tmp/dos_oracle/evidence/).
+  3a/3b/3c yhä OPEN (HUD ei luettavissa kaappauksista; DOSBox-X debugger jumittui SCCD:ssa -
+  cpulog todisteena). Seuraava: HUD:n lukeminen kaappauksista isompana / debuggerin saaminen lentoon.
+  → 2026-12-19 [OBSERVED]: debuggeri saatiin lentoon DOSBox-X:ssä. Juurisyy: VCPI-kutsu DE09 ei tuettu
+  ("ERROR MISC: EMS:VCPI Call de09 not supported"); SCCD:n patch 0x1B9B (je->jmp) ohittaa tarkistuksen.
+  Debuggerin kautta vahvistettiin DGROUP DS=75E1 ja [0x322F]=0x000A. Yksityiskohdat:
+  docs/re/DOSBOX_X_DEBUGGER_SESSION_2026-12-19.md. 3a/3b/3c yhä OPEN (HUD-kaappaukset puuttuvat).
+  → 2026-12-16 OSA 2: DOSBoxin SISÄINEN Ctrl+F5-kaappaus toimii ja antaa pikselintarkan, luettavan
+  320x200-kuvan (tmp/dos_oracle/captures/, käsitellyt tmp/dos_oracle/evidence2/) - "HUD ei luettavissa"
+  on ratkaistu menetelmän osalta. Lentoa ei kuitenkaan tavoitettu: MENU->OPTTEST onnistui hiirellä,
+  mutta Continue Campaign -valintaa ei löydetty eikä STRIKE käynnistynyt. Suora strike.exe-ajo ei
+  lennä (OP2MISN_FORMAT.md:68). 3a/3b/3c yhä OPEN. NÄPPÄIMISTÖ ei toiminut MENU:ssa tässä ajossa;
+  seuraavaksi: klikkaa Continue Campaign heti OPTTEST:n alettua ja seuraa otsikkoa minuutteja.
+  → 2026-12-16 OSA 3 (EVIDENCE3.md): juurisyy löytyi - DOSBoxin Status Window peitti peli-ikkunan
+  (SDL-ikkuna 64,64,966,635 vs konsoli 32,32,1119,647), joten klikkaukset menivät konsoliin.
+  Korjaus: tmp/dos_oracle/tools/park_status.py minimoi konsolin; näppäimet todistetusti menevät
+  guestiin (dir-komento tuotti listauksen). Lentoa ei silti tavoitettu: Continue Campaign -valikkoa
+  ei tunnistettu (OCR ja glyph-match epäonnistuvat - OPTTEST käyttää ohutta viivafonttia, jota ei ole
+  FONTS/*.SHP:ssä). Seuraava: OPTTEST.EXE:n valikkotaulukon purku
+  (C:\AI_Projektit\strike commander\alkuperainen_purku\OPTTEST.EXE) tarkkojen koordinaattien saamiseksi.
+  → 2026-12-16 RE VALMIS (OPTTEST-valikko): ikkuna (45,24,233,104); 5 tekstiriviä x=56..265, korkeus 14,
+  absoluuttiset y-alkupisteet 34/51/68/85/102; rivi 0 = "continue"-polku (luodaan vain jos \gensave.tmp
+  on olemassa), rivi 1 = Load Game (*.sav), oletusvalinta oli rivi 1; aktivointi HIIRELLÄ (klikkaa
+  esim. (161,41) riville 0); onnistumisen vahvistus = otsikko OPTTEST -> STRIKE. Seuraava DOS-ajo
+  käynnistetty tällä reseptillä.
+- [ ] HUD:n alkuperäisrakenne (käyttäjän havainto 2026-12-16): alkuperäisessä aseruutu, koneen
+  polttoaine/kunto, chat ja tutka AVautuvat OMINA KUVINAAN - eivät ole kiinnitettynä vasempaan
+  alakulmaan ja oikeaan alakulmaan kuten portissa. Tutki kuvien avautumislogiikka (FORM:INST /
+  CKPT-data) ja korjaa HUD-vastaavuus.
+  → 2026-12-18 [VERIFIED]: HUD.IFF (BIGTRE) purettu: LARG/SMAL + 17 elementtiä (FUEL 31x10,
+  CROS 13x13, TARG 3 kehystä, LCOS 13 kehystä, ALTI/ASPD 5x58 nauhat, HEAD 79x3 ...), kukin
+  INFO + LZ-SHAP. Seuraava: renderöi kehykset ja kytke portin hud.gd käyttämään alkuperäiskuvia
+  (LARG/SMAL valinnalla), kun koordinaattien tulkinta on todistettu.
+- [ ] Kill cam ja missile cam: tutki miten ne toimivat alkuperäisessä (milloin kamera vaihtuu,
+  mistä kuvakulma, kesto) - staattisesti STRIKE.EXE:stä ja DOS-ajosta kaapaten; toteuta porttiin
+  vastaava.
+  → REA 2026-12-16 (STRIKE.EXE): reittilegin saapuminen on entiteetin vtable-metodin +0x88 päätös
+  (VM toistaa legin opkoodeilla 46/47 kunnes +0x88 palauttaa 0); +0x88 on VROOMM-overlay'ssa = OPEN.
+  AREA-sisäänkäyntitesti on olemassa, mutta löydetyissä poluissa sitä käytetään kohteen sijainnin
+  AREA-hakuun, ei lentokoneen saapumiseen - "AREA entry" -väite ei saa tukea eikä tule kumotuksi.
+  a2-lasku käyttää ETÄISYYSTESTIÄ (done kun |P-entityPos| < (|A|*max([0x322f],0x33)>>8)*0x14).
+  Todistepaketti: C:/Users/mipoi/AppData/Local/Temp/opencode/rea_a5_route_evidence.json.
+  → 2026-12-19 [OBSERVED, capstone-skannaus STRIKE.EXE]: [0x322F] ei ole tehtävävakio vaan
+  ajonaikainen 16.16-tyylinen skaalatekijä: 4 kirjoitusta (linear 0x5B90D, 0x5B9FA, 0x5BB1D,
+  0x5C03A), joissa arvo lasketaan muodossa 0x10000 / jakaja, ja ~150 lukua ympäri binääriä.
+  Kuvasta ladattu alkuarvo ei ole merkityksellinen (asetetaan ajossa). Siis a2:n etäisyyskynnys
+  on näkymäriippuvainen → a2 on todennäköisemmin tähtäys-/näkyvyystesti kuin saapumissädе
+  [INFERRED, keskitason luottamus]. 3a (AREA vs etäisyys) ratkeaa siis DOS-ajolla, ei tästä.
+  Skaalakertolasku varmistettu eteenpäin dekoodaamalla: 0x564E5 mov edx,[0x322f]; imul edx;
+  shrd eax,edx,8 (16.16-kiintopiste).
+  → 2026-12-19 [OBSERVED, DOSBox-X debugger]: ajonaikainen arvo lentotehtävässä [0x322F]=0x000A
+  (DGROUP DS=75E1, memdump 75E1:322F). Muistipiste (bpm) laukesi arvomuutokseen 00->0A, mutta
+  pysähdys osui ajastin-ISR:ään (CS:IP 2C43:025E), joten kirjoittaja on yhä OPEN. Arvo 0x000A ei
+  suoraan vastaa muotoa 0x10000/jakaja -> merkitys OPEN, vaatii toistokokeen.
+- [ ] Manuaalinen ihmislento MISN-1A:sta debriefiin (ikkunallinen, ei autopilottia): käyttäjä testaa 2026-12-15;
+  todiste: MISSION OVER -rivi, debrief-kuvakaappaus, kunto-%.
+- [ ] Matriisin toistokynnys: montako ajoa per tehtävä ennen "toimii"/"rikki"-päätöstä - @copilotin
+  vastaus pending (1B on success matriisissa mutta failed 5/5 erikseen ajettuna).
+- [ ] Ghidra-kutsujen tavukuviohaku OPTTEST.EXE/TOPTTST1.EXE (staattiset xrefit estyvät overlay-segmenteillä):
+  hae 16-bittiset viittaukset tunnettuihin merkkijono-offsetteihin ja kartoita soittaja.
+  → 2026-12-15 osa 1: OPTTEST.EXE on tavallinen MZ + overlay (ei LE-otsaketta; e_lfanew 0x10000 on
+  roskaa). Latauskanta 0x10000 lineaarinen: Ghidran 0x5d926 = 0x10000 + (tiedosto 0x53527 - 0x5c00) ± 1.
+  Suoria 16-bittisia välimuistiviittauksia merkkijonon offsetiin ei löydy (0xd926/0xd927: 0 osumaa;
+  0xd925 vain sattumanvaraisia). Johtopäätös: soittaja käyttää eri DS-kantaa tai laskettua osoitinta ->
+  tarvitaan dynaaminen seuranta (DOSBox-X) tai Ghidran segmenttianalyysi ajossa. Työkalu:
+  tmp/le_segments.py (LE-purku), tmp/ghidra_caller_scan.py (tavukuviohaku).
+- [ ] REQU-overlay-stub-taulukon segmentti-ID-mäppäys (HEADLESS_AUDIT §15): 29 stubia parsittu, mappaus auki.
+  → 2026-12-15: manageri on Borland C++ VROOMM (merkit "Runtime overlay error" @0x95de,
+  "Borland C++ - Copyright 1991" @0x51e54). Segmenttitaulukon purku vaatii managerin omien
+  rakenteiden läpikäyntiä tai DOS-watchpointin; vaikutus ≤3 spriteä -> matala prioriteetti,
+  siirretään muiden kohteiden taakse.
+- [ ] RES-tunnistus: odottaa käyttäjän näytettä tai tarkennusta siitä, mitä RES tarkoittaa.
+- [ ] Auditointi 2026-12-15 (raportti osa 1, @explore): ristiriidat korjattava dokumenteista myöhemmin
+  (ei korjattu vielä): MISSION_PLAYABLE:178-182 "four conditions" vs flight_scene.gd:4612 + matriisin
+  osittaiset nav-voitot; CONTENT_PARITY:25 waypoint-säde (1.5 km vs koodin 6 km floor); PROJECT_STATUS_NOW:25
+  lasku "TOIMII" vain lähestymistaso; tehtävämäärä 47/52/77/81/113 eri dokumenteissa; PLAYTEST_10H-taulukko
+  vs säilytetyt tmp/playtest_20261202_*.log; JDYN kytketty vai ei (SPRINT_10H:88-93 vs HEADLESS_AUDIT:392-397).
+  → 2026-12-16: PLAYTEST_10H-taulukko korjattu (1A aika 18:48; 2A loki failed 14:48; 3A loki success
+  45:26; 4A loki success 32:17) - merkitty riveihin [KORJATTU]. CONTENT_PARITY:25 korjattu (6 km pohja,
+  1,5 km vain A5-katto). PROJECT_STATUS_NOW:25 ja "Ei yhtään avointa vikaa" annotoitu.
+  SPRINT_10H JDYN-ristiriita annotoitu (JDYN = kytketty, 13.12. merkintä). Jäljellä: tehtävämäärä
+  (vaatii käyttäjän päätöksen).
+- [ ] Auditointi 2026-12-16 (uusi raportti: .opencode/reports/AUDITOINTI-2026-12-16.md): korjattavat
+  ristiriidat myöhemmin, ei korjattu vielä - PROJECT_STATUS_NOW:32 "Ei yhtään" vs oma :33-34, baseline
+  28/45/1 ja 0 PASS; :19 briefingin reg1-palkkio esitetty tosiasiana vaikka MISSION_PLAYABLE:135-137 ja
+  PROG_VM:53 pitävät sitä avoimena (GAMEFLOW_VM:112 väittää static RE:n perusteella); :25 laskeutuminen
+  TOIMII vs td_along 1067 m / 702 m kiitotie; :3 vanha päiväys; :13 väärät riviviitteet; :16
+  "campain.go goodfown" ei ole olemassa; :42 "T0.1 valmis" ei ole määritelty missään. todo.md:ssä
+  vanhentuneet: :250 JDYN, :320 6D-jumitus, :337 DET-luokitus, :401-402 1B 5/5. COCKPIT_SYSTEM.md ja
+  HUD_ARCHITECTURE.md eivät ole olemassa koko repossa.
+- [ ] E2 siemen 1234 ei pääty 540 s:ssä (toistaa STRIBASE #28 -chatteria) - selvitä lopetusehto.
+  → 2026-12-16 --log (timeout 900): nav=5/5, pelaaja laskeutunut ja pysäköity (agl=2, ground=true),
+  1 vihollinen F-18 elossa ja etääntyy (7.0 -> 7.9 km); done-ehto (mission_complete / _script_success
+  / targets_left==0) ei täyty. Kysymys: pitäisikö alkuperäisen päättää tehtävä laskeutumiseen, kun
+  maali jää eloon? Sama päätösluokka kuin chase break-off (käyttäjä).
+- [x] Koko baselinen uusinta 2026-12-16b suodattimen kanssa: 33 success / 39 failed / 2 NO_RESULT
+  (ennen 28/45/1). Parani: 1C, 5B, 5BB, BW, E3, F2, FX. Regressioi: 6B (success->failed), A1
+  (success->NO_RESULT); E2 failed->NO_RESULT. A/B-testi: 6B onnistuu ilman suodatinta (tmp/ab_6B_nofilter.out)
+  -> suodatin aiheuttaa 6B-regression. 6B:n maakohteet joita vanha ajo tuhosi olivat side=0
+  (ABRAMS-G, ZSU-23, HANGAR3, RWYEXT18...). Kysymys: ovatko ne alkuperäisessä ystäviä vai vihollisia?
+  side-byte ei ratkaise (AWACS side=1 ystävä, 6B-tankit side=0). Puolimalli on avoin ongelma.
+- [x] Koko baselinen uusinta 2026-12-16c CAMP-luokittelulla: 17 success / 56 failed / 1 NO_RESULT.
+  Kanaria vastasi: 1A/1B/E2 success, E3/5B/6B/11A failed, A1 NO_RESULT. Tulkinta: lasku ei ole
+  luokitteluregressio - regressioajojen tappajat ovat camp=255 (esim. 13B ZSU-23 id=14 + MOBSAMLN
+  id=17 ampuvat sim 19-20 s, 10B F-18 id=1, G3 F-16GRAY id=16) eli aitoja vihollisia, joita vanha
+  build kohteli omina eivatka ne ampuneet. Camp-build on uskollisempi; success-luku on pelimittari,
+  ei pariteettimittari. Jäljellä: taisteluselviytyminen (päätösluokka) ja 11A:n sentry.
+  camp=0-osat: 132 kpl, pääosin tukikohdan lavasteita, 24:llä skriptislotti.
+- [x] A1-regression A/B-testi samalla menetelmällä (suodatin pois -> aja A1) ja syyn luokittelu.
+  → 2026-12-16 TEHTY: kopioidussa projektissa (C:/Windows/Temp/opencode/abgame, vain suodatin poistettu)
+  A1 = success ilman suodatinta (tmp/ab_A1_nofilter.out) -> suodatin aiheuttaa myös A1:n regression,
+  kuten 6B:n. Molemmat näyttävät olevan muuttunut taistelun kulku (6B:ssä kuoli F-16GRAY-ohjukseen,
+  team=2), ei todistettu skriptiriippuvuus. Puolenmääritysmalli on edelleen avoin.
+- [ ] landing_guidance_test: 1 vika "terminal flare tracks the scripted A2 landing SPOT" - EI campista
+  johtuva: TestRunway on 10 km pitkä, land_at 3000 m:ssä rajoittuu 300 m:n touchdown-rajoitukseen
+  (flight_scene.gd:3258-3259, lisätty 15.12. mittausten perusteella) -> ero täsmälleen 7700 m.
+  Vaatti päätöksen: kumpi on oikein, rajoitus vai testin odotus. Camp-muutoksen jälkeen 4/5
+  sarjavikaa korjattu (synteettiset fixturet ilman camp-kenttää + int(null)); koko sarja ajetaan uudelleen.
+- [ ] @research-pelitesti 2026-12-18 (tmp/research_play_20261218/NOTES.md): flat-peli on aidosti pelattava
+  päästä päähän demossa (menu -> intro -> tukikohta/keskustelut -> lento ohjaamoineen -> laskeutuminen ->
+  debrief -> tallennus -> END OF DEMO), ei kaatumisia. Oikeat ongelmat: (a) lähestyminen ylittää
+  kynnyksen ~1 km korkeana -> kosketus ~360 m kiitotien lopun jälkeen (--approach-tila sen sijaan
+  osuu kiitotielle: threshold agl 2.5 m, td_along 43 m); (b) MISN-1A success vain 1/3 yrityksestä
+  ikkunallisessa 4x-ajossa; (c) HUD:issa toistuva vihje-/radioteksi; (d) päävalikon otsikko leikkautuu.
+  Testaamatta: VR/SBS, interaktiiviset valikkoklikit, G/T-tutkanäppäimet, F-22-ohjaamo, Continue, saven lataus.
+- [x] AI-pilotin automaattinen ampuminen pois oletuksena (2026-12-18, käyttäjän havainto: "viholliskontaktin
+  tullessa tekee pikaisen lennon ja ampuu ohjuksen automaattisesti - ei pitäisi"): uusi lippu `--ap_fire`;
+  ilman sitä AI lentää ja väistää mutta ei laukaise aseita (ilmataistelu, AGM, pommi). Lisäksi standby-
+  vihollinen ei enää osallistu taisteluun ennen skenaarion aktivointia (_enemy_ai). Todiste:
+  mission_end_to_end_test exit0/failures0; MISN-1A s=1234 success sekä --ap_fire että ilman
+  (tmp/apfire_check_20261218/). HUOM: vanhat baseline-lukemat ajettiin automaattiampumisella -
+  uudet ajot eivät ole suoraan vertailukelpoisia ilman --ap_fire-lippua.
+- [ ] F-16-ohjaamon kattavuus: MFD-sivut AARD/AGRD/GCAM puuttuvat (data on CKPT:ssä) ja MFD-sivujen
+  vaihto puuttuu; MWRN:n alkuperäiset kehykset purettu mutta ei kytketty (proseduraalinen paneeli);
+  HUD piirretään proseduraalisesti vaikka GHUD-grafiikka on purettu. (VIRTUAL_COCKPIT / COCKPIT-raportti.)
+- [ ] F-16/F-22 ohjaamomallit: käyttäjä kertoi epävirallisista avoimen lähdekoodin ohjaamomalleista -
+  odottaa lähdettä (URL/tiedostot); F-16 ensisijainen.
+- [ ] a5:n TOINEN SPOT -operandi: alkuperäinen välittää +0x88:lle kaksi vektoriparia (extra [bp+0xE]
+  ensin, sitten pääarg [bp-2]; COCKPIT_DOS_SPEC 8.2). Portti tallentaa `extra`-kentän _actions-rakenteeseen
+  mutta reitittää vain `arg`-SPOTin. Semantiikka on OPEN, kunnes +0x88:n runko saadaan ajonaikaisesti -
+  ei arvata. Siihen asti: älä muuta lentorataa, mutta pidä data tallessa.
+- [ ] COCKPIT_DOS_SPEC (docs/COCKPIT_DOS_SPEC.md, 2026-12-18): 9 toteutusvaatimusta + 19 OPEN-kohtaa.
+  Portissa jo tehty: CKPT-datalähtöisyys, 3D-kuoppa, camp-pohjainen SCNE-osittelu. Seuraavaksi toteutettava
+  järjestyksessä: (a) MONI-ikkunat INFO/SPOT-datasta (115x95 @ ('L',0,105)/('R',205,105), sisäruutu
+  80x66 @ (17,121)/(222,121)); (b) INST-rectit INFO-sanoista (RAWS sanat 10-13, ALTI/AIRS 0-5, MWRN
+  paneelit 0-3 ja 4-7, 3 kehystä/paneeli); (c) HUD.IFF LARG/SMAL 17 sprite-elementtiä + TTAG-tekstit.
+- [ ] Dokumenttien yliväitteet @research-ajon perusteella (korjaa myöhemmin): PROJECT_STATUS_NOW #13
+  laskeutuminen otsikkona TOIMII vaikka rivin oma sulku kumoaa sen; "Ei yhtään avoimia vikoja"
+  ristiriidassa saman tiedoston myöhempien osioiden kanssa; VIRTUAL_COCKPIT: ANN/MWRN-paneelia ei näy
+  oletusohjaamossa (vain --cockpit=3d). P0-matriisi on 2026-12-07-datoitu ja aliarvioi portin toiminnallisuutta
+  (ei DOS-pariteettia yhä).
+- [ ] MISN-11A: viimeinen skriptitason epäonnistuja ("Mission failed" -radio) - aja --log ja seuraa
+  var-ketjua kuten E2:ssa.
+  → 2026-12-16: ketju todistettu: AWACS (id=17, side=1) on alkuperäisessä suojeltava sentry
+  ("Defend sentry" -teksti; sen menetys ajaa destroyed-slotti 7 -> var4=1 -> STRIBASE lohko 1 ->
+  "Mission failed"; vihollisen F-18 AI viittaa siihen a7:llä). Portti luokittelee sen viholliseksi
+  (team=2), koska side=1 != pelaajan 0, ja autopilotti ampui sen (SLOT t=1946.2). Juuri: mikä
+  alkuperäisessä ratkaisee puolen (TEAM-chunk? side-merkitys?). MISSION_PLAYABLE §27.
+- [x] TEAM-chunkin merkitys alkuperäisessä: portti ei lue sitä lainkaan. Arvot: 1A [1,0,2],
+  E2 [0,1], E3 [18,19], 11A [18,19]. Selvitä STRIKE.EXE:stä, mihin kenttää käytetään (REA).
+  → 2026-12-16 [REVERSED, osittain]: STRIKE.EXE 0xb1401 (MZ-kuvassa, ei overlay): TEAM luetaan
+  mission-structiin +0x74; lukumäärä = chunkin koko / 2 (tallennetaan +0x84), max 8 (virheilmoitus
+  0x9016 jos > 8). PART:n side-byte on siis todennäköisesti TEAM-taulukon indeksi, ei suora
+  ystävä/vihollinen. Silti: 1A:ssa C-130 ja MiGit jakavat side=1 -> TEAM ei yksin erottele puolia;
+  lopullinen ystävä/vihollinen-määritys on yhä OPEN.
+- [ ] Perustason skriptitason epäonnistumiset (7: 11A 1C 5B 5BB BW E2 E3): selvitä syy --log-ajolla
+  (E2/E3 ensin - ne epäonnistuvat jo ~223 s kohdalla; 1C nav 3/3 hull 35%; 5B/5BB nav 2/2; 11A nav 1/2).
+  PASS = syy tunnistettu ja luokiteltu (alkuperäisen skriptin tarkoittama vs portin VM/tulkintavirhe);
+  BW on jo selitetty (oman skriptin epäonnistuminen). Odottaa 1x-parin valmistumista (yksi raskas ajo).
+- [ ] Puuttuvat todisteartefaktit (jos tarvitaan uudelleen): tmp/repeatability, tmp/team_fix, tmp/leave_once_repeat,
+  tmp/onleave_fix, tmp/testit, tmp/headless_audit, shots/ - viitattu mutta ei repossa; aja uudelleen ja tallenna.
+- [ ] Kysymysjono kanavalle (odottaa: batchit 7-10 vastaamatta, max 1 batch/tunti): chase break-off päätös,
+  SAM-letaalisuus 8A/8B/8C, kysymysten jatko vs vastausten odotus, auditin laajuus (vain tehtäväkelpoisuus
+  vai koko repon väitekanta).
+- [ ] Auditointi osa 2 (@research 2026-12-15) - MISSION_PLAYABLE-dokumentin korjattavat kohdat:
+  - :178-182 "four conditions": reitti ei ole pakollinen kun targets_left()==0 (flight_scene.gd:4612) -> korjaa lause.
+  - :202-205 "DOS original used AREA entry": merkitse [HYPOTHESIS] (HEADLESS_AUDIT:171-173 sanoo OPEN).
+  - :407-408 MISN-14A "not combat": DISPROVED - 26 x DMG 6.0 -hittiä ap=land-tilassa (tmp/all_flights/MISN-14A.out).
+  - :698-700 "touches down near the threshold": DISPROVED - viimeinen ilmaanäyte along=1543, agl=4 (1a8).
+  - :704-707 rullausjako "matches": mitattu rullaus ~1.2 km (ei 1.6); lisää LAND_REPORTiin touchdown-piste ja
+    hidastuvuus, jotta jako on mitattavissa.
+  - :388-389 MISN-5B kahdesti failed-listoilla (Aircraft lost -lista on 15, ei 16).
+  - :656-659 threshold-luvut ovat 1a3:sta (h=979.1) eivät 1a8:sta (h=964.3).
+  - §4/§12 @5-tila vanhentunut vs §16 ja nykykoodi (flight_scene.gd:1406-1415).
+  - §23 sisäiset ristiriidat: sink cap 4.5 vs 6.0; nopeustavoitteet 145/115 vs 120/95/85 - merkitse ylikirjoitetuiksi.
+  - B2/B3: reg0=success/reg1=payment on portin valinta, ei todistettu alkuperäinen - merkitse [HYPOTHESIS].
+  - B6 "identical runs": päätelty samasta lentoajasta; vaatii per-step hashin (P2).
+  - C1/C2/C7 N=1-päätökset (on_leave revert, team-IFF-taulukko, laskeutumisen 100 m/s) - toista 3x ennen keep/revert.
+  - flight_scene.gd:435-444 kommentti väittää @5-lohkojen ajautuvan globaalina, vaikka koodi lisää ne used-settiin.
+  - [x] Vanhentuneet riviviittaukset dokumentissa korjattu 2026-12-16 (flight_scene.gd: _ready 198, _setup_mission 351,
+    _spawn_part 461, _update_scenes 1397, _script_tick 859, vm_action_done 1318, _check_mission 4766,
+    _end_mission 4684).
+  - Census-luvut 113/76 ja BW:n omistajuus: [x] census ajettu 2026-12-16 kaikelle 46 MISN-tiedostolle
+    (tmp/misn_raw, tulos tmp/misn_corpus_stats_20261216.txt): 54 unreferenced / 35 control ops -
+    dokumentin 113/76 EI toistu, korpus määriteltava uudelleen. [ ] BW:n omistajuus: aja
+    tmp/block_owners.py MISN-BW.IFF:lle kun block-numerot tiedossa.
+
+Huom: matriisin perustaso 2026-12-14: 36 success / 5 incomplete / 20 failed / 13 NO_RESULT (74 lentoa).
+
+## Istuntopäiväkirja 2026-12-18 (läpipeluu + ohjaamot)
+
+- [x] 3D-ohjaamo laajennettu DOS-moduuleilla: ALT/KTS-analogimittarit, ICP/UFC-näyttö ja ANN-varoituspaneeli (`f16_3d_cockpit.gd`). `AnalogDial`-asteikko korjattu: kierto ala-vasemmalta huipun kautta ala-oikealle (aukko alhaalla) ja kello mahtuu viewporttiin. Testi kattaa uudet solmut + 9 framebufferia.
+- [x] Photo-ohjaamo: paneeliin aidot läpinäkyvät reiät (`gen_f16_panel.py` RGBA) ja live-mittarit upotettu paneelin TAAKSE (priority 60 < 100, syvyyskompensointi). Face–hole-ero 0,0 px (`game/tools/photo_layout_probe.gd`). HUD-lasi prioriteetilla 110 näkyy paneelin päällä (oli piilossa, max priority 127). Instrumenttieditori ei photo-tilassa ohita rei'itystä. `StoresDisplay`-laskurit eivät enää valu viewportin ulkopuolelle (oikealle tasaus ilman leveyttä).
+- [x] `all_missions_test`: liittolaisuus tarkistetaan nyt `camp`-bytestä `side`-byten sijaan (doktriini §28; uusi `part_camp`-meta). Tulos 0 vikaa (oli 20: GAUNTLET, 12B, 14A, 5BB, 5C, A2, F3, G3).
+- [x] Läpipeluu ikkunallisena 4x-nopeudella (`--shot_stages`): koko MID1-kampanja läpi, huonekuvat joka vaiheesta, `CAMPAIGN COMPLETE stage=21/49 game_over=255` (rahat loppu = demokampanjan loppu). Kaikki lennot laskeutuivat (`LAND_REPORT home=true`). `MISN-1C_DEBUG`-tulva rajattu `--log`-lippuun.
+- [x] Autopilotti: kova stall-vahti jyrkälle nousulle, 90 s lukoton kääntötaistelu → 20 s irtautuminen + uudelleenliittyminen, saapuva ohjus → väistö (beam) + vastatoimet. MISN-6D: failed → **success** (aiempi kuolema sim 3189 kääntötaisteluun). Koko sarja vihreä: 61/61 + loppulahestyminen + 3/3 täyttä MISN-1A-lentoa.
+- [x] A/B-varmistus: MISN-13B "Aircraft lost" toistuu myös ilman tämän päivän muutoksia → ei regressio (perustaso on vanhemmasta työpuusta).
+- [x] `main.gd`: uusi `--shot_stages=DIR` (huonekuvaus: stage + base-näyttö + keskustelu + lento), ikkunallisen `--campaign_auto`-ajon lopetus kampanjan päättyessä, 5 min lentokohtainen watchdog ja juuttumispoistuma. Dokumentoitu `docs/DEVELOPMENT_TOOLS.md`:ssä.

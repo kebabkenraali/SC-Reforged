@@ -16,6 +16,18 @@ const TICK_HZ := 120.0
 static func sequences(buf: PackedByteArray) -> Array:
 	var out := []
 	_walk(buf, 0, buf.size(), out)
+	if out.is_empty():
+		# .ADL PAK entries carry a small header before their FORM XMID
+		# chunks; scan for the chunk signatures instead of walking.
+		var i := 0
+		while i + 12 <= buf.size():
+			if buf.slice(i, i + 4).get_string_from_ascii() == "FORM" \
+					and buf.slice(i + 8, i + 12).get_string_from_ascii() == "XMID":
+				var size := _u32be(buf, i + 4)
+				out.append(_sequence(buf, i + 12, mini(i + 8 + size, buf.size())))
+				i += 8 + size + (size & 1)
+			else:
+				i += 1
 	return out
 
 

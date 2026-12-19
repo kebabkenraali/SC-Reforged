@@ -40,6 +40,7 @@ var parts := []             # [{ id, model, destroyed, loadout, area, side, pos,
 var cast := PackedStringArray()
 var messages := PackedStringArray()
 var player_id := -1
+var team: Array[int] = []   # TEAM chunk: PART indices of the player flight (0xB1401 -> +0x74)
 var spots := []             # [Vector3] navigation points (m)
 var blocks := []            # PROG blocks: [[[op, arg], ...], ...]
 var scenes := []            # [{ area, on_enter: [block], parts: [part index] }]
@@ -116,6 +117,14 @@ func _parse(buf: PackedByteArray) -> bool:
 					messages.append(buf.slice(start, i).get_string_from_ascii().replace("\n", " "))
 				start = i + 1
 
+	# TEAM: a list of PART indices (not a friend/foe table) - the original
+	# loader reads it into struct+0x74, count at +0x84, max 8 (STRIKE.EXE
+	# 0xB1401; REA 2026-12-16). Used for formation/group bookkeeping.
+	var tm = Iff.find(c, ["TEAM"])
+	if tm != null:
+		for i in tm.size / 2:
+			team.append(buf.decode_u16(tm.off + i * 2))
+
 	var pa = Iff.find(c, ["PART"])
 	if pa != null:
 		for i in pa.size / 62:
@@ -127,7 +136,7 @@ func _parse(buf: PackedByteArray) -> bool:
 				base = areas[area_idx].pos
 			parts.append({"id": buf.decode_u16(o), "model": Iff.cstr(buf, o + 2, 8),
 				"destroyed": Iff.cstr(buf, o + 10, 8), "loadout": Iff.cstr(buf, o + 18, 8),
-				"area": area_idx, "side": buf[o + 28],
+				"area": area_idx, "side": buf[o + 28], "camp": buf[o + 45],
 				"pos": base + rel, "relative_alt": area_idx >= 0,
 				"heading": buf.decode_u16(o + 41), "speed": buf.decode_u16(o + 43),
 				"leader": buf.decode_s16(o + 46),

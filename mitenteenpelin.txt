@@ -1,0 +1,222 @@
+﻿THE DIGITAL ARCHAEOLOGY INITIATIVE - STRIKE COMMANDER (1993)
+Projektiraportti: miten vanha DOS-peli muunnettiin moderniksi Windows/Godot-versioksi
+Paivitetty: 2026-12-07
+Projektin repo: strike commander (Godot 4.7.2)
+
+PAASAANTO
+"Tiimi ei koskaan oleta. Tiimin on aina todistettava."
+Tassa raportissa jokainen vaittama merkitään lahteella:
+[CODE] = loytyy lahdekoodista
+[DATA] = loytyy alkuperaisdatasta / parseritulosteesta
+[RUNTIME] = ajettu testi/logi/kaappaus
+[DOC] = projektidokumentti
+[USER] = kayttajan visuaalinen hyvaksynta
+[UNKNOWN] = ei todistettu
+
+
+0) TUTKIMUSKOHDE
+
+Peli: Strike Commander (Origin Systems, 1993), DOS.
+Moderni toteutus: Strike Commander Reforged, Godot 4.7.2 (Windows).
+Alkuperaisdata: kayttajan oma GOG/SC-asennus (SC.dat + IFF/TRE/PAK/RES/VOICE/MISSIONS).
+Data on read-only; ei kopioida repoon. [CODE: SCData] [DOC: AGENTS.md]
+
+Paataavoite (projektin tulkinta):
+- Ei binaarikopiota DOS EXE:sta.
+- Kayttaytymis- ja kokemuspariteetti alkuperaisen kanssa, modernilla moottorilla.
+- Moderni ajo Windowsilla (myos VR/SBS/Steam Deck -tavoite mainittu projektissa). [DOC: P0_1_1_TRUTH.md]
+
+
+1) SUURI NEUVOSTO - HAVAINNOT (todistepohjaiset)
+
+1.1 Arkeologi (historia/julkaisu/versiot)
+- Kohde on GOG-versio Strike Commander CD-ROM Editionista (SC.dat ym.). [RUNTIME: auto_mount/dir]
+- Alkuperainen kaynnistin on SCCD.EXE (Origin EMS/JEMM loader v4.36). [DATA: strings/RE]
+- DOSBox-ketju havaittu: MENU -> OPTTEST -> STRIKE (interaktiivinen, GOG DOSBox 0.74). [RUNTIME]
+- Tilariippuvuus: toisessa ajossa INSTALL -> DOSBOX (ei MENU:a). [RUNTIME]
+- DOSBox-X: SCCD jumitti SCCD-ruutuun tassa ymparistossa. [RUNTIME]
+
+1.2 Binaarimestari (EXE/overlay/muisti)
+- SCCD.EXE: MZ-header, entry CS:0184, stack/cfg/tail kopiointi, EXE-ympariston haku. [DATA: capstone]
+- CLI-parseri loydetty (liput -g/-gt/-f/-z/-m/-o/-l, TACOPS nimen patchaus). [DATA: capstone/Ghidra]
+- Dispatch/exec: INT 21h AH=4B/4D, exit-code-haarat, valitsee MENU/OPTTEST/STRIKE/FDSETUP/MKTERR/CATSUB. [DATA: capstone]
+- Ghidra headless (x86:LE:16:Real Mode) vahvisti funktiot; osittain nimetty:
+  PatchTacOpsNames, InstallInt24Handler, ExecRetryFind. [RUNTIME: Ghidra-projekti C:\tmp\ghidra_sccd_proj\SCCD_RE]
+- Rajaus: JEMM/EMS-muistinhallintaa ei portata; vain dispatch-semanttiikka. [DOC]
+
+1.3 Datanmetsastaja (arkistot/resurssit)
+- SCData on ainoa datanlukija (autoload). [CODE]
+- Loydetyt/luketut kokonaisuudet: IFF, TRE, PAK, SHAPE/PCX/VGA-paletti, 3D-mallit, kartat, missionit, puhe/radio, cutscene/conversation. [CODE: formats/]
+- Mission-tiedostoja loytyy 77 ja kaikki latautuvat (0 virhetta). [RUNTIME: data-analyysi]
+- Radiolinjaoppeja (0xAB) 466 kpl, 1957 partia, 1350 lohkoa. [RUNTIME: data-analyysi]
+
+1.4 Tiedostoformaattien tulkki
+- Mission IFF: name/areas/scenes/parts/blocks/opcodes. [CODE/RUNTIME]
+- VM-opcodet ajoon (mission_vm + flight_scene). [CODE]
+- Keskustelut/cutscenet: omat playerit/VM. [CODE]
+- 3D RealSpace/VEH/OBJECTS, maasto, cockpit-shapet. [CODE]
+- Avoin riski: opcode/edge-case -pariteetti 100% ei todistettu. [UNKNOWN]
+
+1.5 Kayttaytymisanalyytikko (AI/fysiikka/saannot)
+- Lento + autopilot toimii teknisesti (nav etenee, radio laukeaa, scriptit ajavat). [RUNTIME]
+- MISN-1C: C-130 suoritti A2-landing-komennon SPOT 2:een ja taxisi pois. [RUNTIME]
+- Blokkeri: "Mission accomplished" kuului, mutta campaign_auto jai silmukkaan stage 0 / MISN-1C (ei etenemista seuraavaan stageen). [RUNTIME: autoplay_campaign.log]
+- Johtopaatos: mission completion gate / pelaajan kotiutus / campaign-apply ehtoja pitaa verrata DOS-referenssiin. [UNKNOWN]
+
+1.6 Mekaniikkamestari (ydinsilmukka)
+- Silmukka: base -> briefing/loadout -> lento -> debrief -> kampanja etenee. [CODE]
+- Osa toimii, mutta koko silmukan lapaisy 47 tehtavalla ei todistettu. [UNKNOWN]
+
+1.7 Jarjestelma-arkkitehti
+- Kerrokset: SCData (data) -> formats/parserit -> game/campaign/flight -> UI -> tests.
+- Autoloadit: SCData, Settings, Sfx, Music. [CODE: project.godot]
+- Boot dispatch viipale 1 lisatty: resolve_boot_action() (SCCD-semanttiikan alku). [CODE/RUNTIME test PASS]
+
+1.8 Tasosuunnittelija / mission-analyytikko
+- Missionit datavetoinen; map/areas/nav/targets tulevat datasta. [DATA/CODE]
+- P0 parity-matriisi luotu (77 mission-tiedostoa listattu, statukset UNKNOWN/PARTIAL). [DOC]
+
+1.9 UI-analyytikko / kameramestari
+- Briefing, debrief, base screen, conversation, cockpit HUD toteutettu. [CODE]
+- Briefing näyttää nyt myos sopimus/raha-huomion (contract panel). [CODE/RUNTIME]
+- Visuaalinen hyvaksynta puuttuu tassa sessiossa. [USER pending]
+
+1.10 Modernisointitiimi
+- Windows/DirectX-ajossa Godot 4.7.2; Vulkan fallback D3D12 havaittu. [RUNTIME]
+- Alkuperaisdataa kaytetaan suoraan (asset preservation). [CODE]
+- Demo/autoplay: Aja_Demo.bat paivitetty automaattiseen ajoon (campaign_auto+autopilot+demo). [CODE]
+
+
+2) TUTKIMUSPROSESSI (miten tama peli pelastettiin)
+
+Vaihe 1 - Materiaalin keruu
+- Alkuperaisdata (GOG), DOSBox-ajot, projektidokumentit, olemassa olevat testit.
+
+Vaihe 2 - Tiedostokartoitus
+- SC.dat/ISO, MISSIONS, OBJECTS, SOUNDS/VOICE, CHATS, SHAPES, MAPS, EXE:t.
+- Loydettiin 77 mission-IFF:aa. [RUNTIME]
+
+Vaihe 3 - Formaattikartta
+DATA
+ |- MISSIONS (*.IFF)  -> tehtavalogiikka, partt, blockit, radiot
+ |- OBJECTS/VEH       -> 3D-mallit
+ |- MAP/TERRAIN       -> maasto/alueet
+ |- SHAPES/PCX/PAL    -> UI/cockpit/kuvat
+ |- VOICE/SOUNDS      -> radio/tehosteet
+ |- CHATS/CUTSCENES   -> keskustelut/animaatiot
+ |- SAVE/CONFIG       -> kampanjatila/asetukset (moderni vastine)
+
+Vaihe 4 - Mekaniikkojen tutkimus
+- Lento, autopilot, mission VM, kampanja, debrief, keskustelut, cockpit.
+- Testit + autoplay + data-analyysi. [RUNTIME]
+
+Vaihe 5 - Riippuvuuskaavio (pelin ydin)
+Pelaaja
+ -> Base/Briefing valinta
+ -> Mission data + Campaign state
+ -> Flight scene + Mission VM
+ -> Radio/AI/Targets/Landing
+ -> Debrief report
+ -> Campaign apply/save
+ -> Seuraava stage/mission
+
+SCCD (alkuperainen): SCCD -> INSTALL/MENU/OPTTEST/STRIKE (dispatch exit-codeilla).
+
+Vaihe 6 - Moderni arkkitehtuuri
+Original Data (read-only)
+ -> SCData mount/read
+ -> Format parsers
+ -> Godot game systems (campaign/flight/ui)
+ -> Windows build / tests / demo autoplay
+
+
+3) TYOKALUT JA MENETELMAT
+
+Koodi/moottori
+- Godot 4.7.2, GDScript, headless-testit.
+- PowerShell-ajurit (Aja_Testit.ps1, launch .bat).
+
+Reverse engineering / analyysi
+- Python (capstone disassembly, datan purku/tutkimus, ad hoc -analyysit).
+- Ghidra 12.2 PUBLIC headless (x86 real mode).
+- DOSBox 0.74 (GOG) runtime-ketjun todentamiseen.
+- Projektin omat tools/ skriptit (IFF/TRE/PAK/mission/cutscene-apurit).
+
+Todentaminen
+- Yksikko- ja integraatiotestit: `Aja_Testit.ps1 -Only ... -Data ...`
+- Data-analyysi headless-skriptilla (mission count/parts/blocks/radio).
+- Autoplay-ajot (headless + nakyva).
+- DOS-referenssikaappaukset (P0).
+
+
+4) TASSA ISTUNNOSSA TEHDYT KONKREETTISET TOIMET
+
+- Korjattu testiajo: Aja_Testit.ps1 `-Only`-polku palauttaa exit-koodin; visuaalipolku ei kaada.
+- Briefing: CONTRACT-osio lisatty (kassa + maksu debriefissa) + testi PASS.
+- SCCD RE: capstone-disassembly, Ghidra headless -analyysi/nimeaminen, DOSBox-ketju todettu.
+- P0-docs: 1:1-maaritelma, parity-matriisi, DOS-referenssikaappauslista.
+- Boot dispatch viipale 1: `resolve_boot_action()` main.gd + testi PASS.
+- Autoplay: base_screen prioriteetti (Talk/Enter ennen Transport/Go outside),
+  busy-fix (seuraava hotspot actionin jalkeen), Aja_Demo.bat automaattinen.
+- Luotu tama raporttidokumentti.
+
+
+5) KRIITTINEN ARVIO (pakollinen kriittikierros)
+
+Mika on totta nyt
+- Data lukee laajasti ja peli kaynnistyy/etenee osittain. [RUNTIME/CODE]
+- Monet osajarjestelmat ovat olemassa ja testattuja. [RUNTIME]
+
+Mika ei ole viela totta
+- "1:1 valmis". Ei todistettu. [UNKNOWN]
+- Kaikki 47 kampanjatehtavaa lapi DOS-pariteetilla. [UNKNOWN]
+- Mission accomplished -> aina oikea kampanjaeteneminen. [FAIL havaittu MISN-1C autoplay]
+
+10 mahdollista virhetta / riskiä
+1. Mission completion gate vaarin (reg/flag/landing ehto).
+2. Autopilot paattaa lennon eri tilaan kuin ihminen/DOS.
+3. Campaign apply_report tulkitsee resultin eri tavalla kuin DOS.
+4. SCCD:n exit-code-semantiikkaa puuttuu (boot/branch).
+5. Joissain missioneissa opcode-tulkinta puutteellinen.
+6. Keskusteluvalinta-auto (choice 0) ohittaa haaroja.
+7. Base hotspot -auto voi viela lukita flow'n tietyissa ruuduissa.
+8. Aani/MIDI/puhe ei ole ajallisesti oikea.
+9. Visuaalinen cockpit/HUD näyttää oikealta mutta ei vastaa DOSia.
+10. "77 missionia latautuu" sekoittuu "47 kampanjatehtavaa lapi" - eri asia.
+
+Vaihtoehtoiset teoriat (pidettava auki)
+- Blokkeri ei ole mission VM vaan autopilotin kotiutus/debrief-triggeri.
+- Blokkeri on campaign stage-mapping (stage 0 mission selection) ei mission result.
+- Osa "puuttuvista" ominaisuuksista on data-ehdollisia (liput/stage), ei puuttuva koodi.
+
+
+6) MITEN TAMA MUUTETAAN PAREMMAKSI (SEURAAVAT VAIHEET)
+
+P0 Totuus
+- Tayta parity-matriisi oikeilla ajoilla (PASS/FAIL/PARTIAL).
+- Ota DOS-referenssit: MISN-1A, MISN-1C, Selim, debrief success/fail.
+
+P1 Pelattavuus
+- Korjaa MISN-1C/stage 0 completion gate.
+- Aja campaign_auto kunnes stage etenee; toista useita tehtavia.
+- Varmista player landing + debrief + apply_report.
+
+P2 Tuntuma
+- Audio/radio/cutscene timing.
+- Kayttajan visuaalihyvaksynta kohtaus kohtaukselta.
+
+P3 Release
+- Data/setup-tarkistus, ohjaimet, Steam Deck/Linux smoke.
+
+
+7) YLEINEN KAAVA: VANHAN DOS-PELIN PELASTUS
+
+1. Aja alkuperainen DOSBoxissa ja tallenna referenssi.
+2. Kartota tiedostot (EXE/data/save/config).
+3. Rakenna parserit dataformateille (pienesta isoon).
+4. Tutki EXE vain logiikan todistamiseen (Ghidra/capstone/DOSBox trace).
+5. Rakenna moderni moottori: Original Data -> parserit -> pelilogiikka -> UI/render.
+6. Tee vertical slice (uusi peli -> eka tehtava -> debrief -> save).
+7. Pida parity-matriisi ja "ei oletuksia, vain todisteet".
+8. Kayta ihmista visuaali/aani/tuntuma-hyvaksyntaan.
+9. Ala koskaan jaa alkuperaisdataa; kayta kayttajan omaa kopiota.

@@ -101,6 +101,24 @@ static func apply_wdat(spec: Dictionary, model) -> Dictionary:
 	return spec
 
 
+## Original DYNM of a missile object: FORM:DYNM/MISS as u32 words in 24.8
+## fixed point. @4 = max speed (m/s, measured: AIM-9M 900, AIM-9J 800,
+## AMRAAM 1155, AGM-65D 331). @0/@8 stay unapplied (gain/turn semantics
+## unverified - see HEADLESS_AUDIT §14). Only the speed is overridden.
+static func apply_dmiss(spec: Dictionary, model) -> Dictionary:
+	if model == null:
+		return spec
+	var m = model.object_chunk(["FORM:MISS", "FORM:DYNM", "MISS"])
+	if m == null or m.size < 12:
+		return spec
+	var spd: float = float(model.buffer.decode_u32(m.off + 4)) / 256.0
+	if spd < 300.0 or spd > 2000.0:
+		return spec
+	var out := spec.duplicate()
+	out.speed = spd
+	return out
+
+
 ## Structural strength of an object from its OBJT DAMG chunk (0 = unknown).
 static func strength(model) -> float:
 	for c in model.object_chunks:

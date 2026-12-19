@@ -207,6 +207,18 @@ func _initialize() -> void:
 	var img3: Image = s.compose()
 	_check("screens compose to 320 x 200", img.get_size() == Vector2i(320, 200) and img2.get_size() == Vector2i(320, 200)
 		and img3.get_size() == Vector2i(320, 200))
+	# Kill-marks scene (effects 1a/2d): marks appear with the player's kills.
+	if e.pilots.size() < 8:
+		e._reset_pilots()
+	e.pilots[0][0] = 0
+	e.pilots[0][1] = 0
+	s.kind = "marks"
+	var imgm0: Image = s.compose()
+	e.pilots[0][0] = 12
+	e.pilots[0][1] = 7
+	var imgm1: Image = s.compose()
+	_check("kill marks drawn for player kills", imgm1.get_size() == Vector2i(320, 200)
+		and imgm1.get_data() != imgm0.get_data())
 	s.kind = "ledger"
 	_check("ledger page turns from the page", s.hit(Vector2(150, 100)).what == "turn" and s.hit(Vector2(150, 10)).what == "exit")
 	s.free()
@@ -216,8 +228,236 @@ func _initialize() -> void:
 	var d = Campaign.new()
 	_check("save / load round trip", d.load_saved() and d.stage == c.stage and d.flags.get(0x28, false))
 
+	# KPI 6: the whole campaign can be simulated without flying. With a fake
+	# host that always succeeds, follow every Fly hotspot until a stage repeats
+	# (the campaign graph loops) or a safety cap is hit. No flight code runs.
+	var full = Campaign.new()
+	var host_full := FakeHost.new()
+	full.host = host_full
+	await full.start_new()
+	var visited := {}
+	var steps := 0
+	while steps < 300:
+		if visited.has(full.stage):
+			break
+		visited[full.stage] = true
+		steps += 1
+		var fly_sprite = _fly_hotspot(full)
+		if fly_sprite == null:
+			break
+		await full.activate(fly_sprite)
+	_check("campaign walk without flying terminates", steps < 300,
+		"steps %d distinct stages %d flights %d" % [steps, visited.size(), host_full.flights.size()])
+	print("  campaign walk: %d distinct stages, %d flights simulated" % [visited.size(), host_full.flights.size()])
+
+	# KPI 6 branch coverage: the same walk with different mission outcomes.
+	# Each pattern starts a fresh campaign; the union of visited stages shows
+	# how much of the GAMEFLOW graph the result sequences reach.
+	var union := {}
+	for pattern in [[true], [false], [true, false], [false, true, true], [true, true, false]]:
+		var w = Campaign.new()
+		var h := FakeHost.new()
+		w.host = h
+		await w.start_new()
+		var seen := {}
+		var step := 0
+		while step < 300:
+			if seen.has(w.stage):
+				break
+			seen[w.stage] = true
+			union[w.stage] = true
+			h.succeed = pattern[step % pattern.size()]
+			var fly_sprite = _fly_hotspot(w)
+			if fly_sprite == null:
+				break
+			await w.activate(fly_sprite)
+			step += 1
+	var union_stages: Array = union.keys()
+	union_stages.sort()
+	print("  branch coverage union (%d stages): %s" % [union_stages.size(), union_stages])
+	_check("campaign branch coverage with mixed results", union_stages.size() >= 3,
+		"union stages %d" % union_stages.size())
+
+	# KPI 6 branch coverage, part 2: vary the CHOICES (which Fly hotspot,
+	# yes/no answers) per seed and allow a stage to be visited twice, so the
+	# walk can leave the early loop. Outcomes alone always looped back at stage 2.
+	var union2 := {}
+	for seed in 8:
+		var w2 = Campaign.new()
+		var h2 := FakeHost.new()
+		w2.host = h2
+		await w2.start_new()
+		var visits := {}
+		var step2 := 0
+		while step2 < 300:
+			var v: int = visits.get(w2.stage, 0)
+			if v >= 2:
+				break
+			visits[w2.stage] = v + 1
+			union2[w2.stage] = true
+			h2.succeed = (seed + step2) % 3 != 0
+			w2.answer = (seed + step2) % 2 == 0
+			var fly_all: Array = _fly_hotspots(w2)
+			if fly_all.is_empty():
+				break
+			await w2.activate(fly_all[(seed + step2) % fly_all.size()])
+			step2 += 1
+	var union2_stages: Array = union2.keys()
+	union2_stages.sort()
+	print("  choice coverage union (%d stages): %s" % [union2_stages.size(), union2_stages])
+	_check("campaign branch coverage with varied choices", union2_stages.size() >= union_stages.size(),
+		"union stages %d" % union2_stages.size())
+
+	# KPI 6 branch coverage, part 3: greedily activate EVERY available sprite
+	# (not only Fly) as a new (stage, action) pair, so transport, story and
+	# conversation transitions are followed too.
+	var greedy = Campaign.new()
+	var host_g := FakeHost.new()
+	greedy.host = host_g
+	await greedy.start_new()
+	var seen_pairs := {}
+	var greedy_stages := {}
+	var steps_g := 0
+	while steps_g < 500:
+		var pick = _next_available_sprite(greedy, seen_pairs)
+		if pick == null:
+			break
+		seen_pairs[pick.key] = true
+		greedy.answer = (steps_g % 3) != 0
+		host_g.succeed = (steps_g % 4) != 0
+		await greedy.activate(pick.sprite)
+		greedy_stages[greedy.stage] = true
+		steps_g += 1
+	var greedy_list: Array = greedy_stages.keys()
+	greedy_list.sort()
+	print("  greedy all-sprite walk: %d actions, %d stages: %s" % [steps_g, greedy_list.size(), greedy_list])
+	_check("campaign greedy walk covers more than fly-only walks", greedy_list.size() >= union2_stages.size(),
+		"stages %d" % greedy_list.size())
+
+	# KPI 6 branch coverage, part 4: branching exploration with state
+	# snapshots (save/load), so alternative choices are tried from the same
+	# state instead of a single greedy path.
+	var host_b := FakeHost.new()
+	var bfs_c = Campaign.new()
+	bfs_c.host = host_b
+	await bfs_c.start_new()
+	var default_save: String = Campaign.save_path
+	var snap_id := 0
+	var queue: Array = []
+	var pairs_b := {}
+	var stages_b := {}
+	Campaign.save_path = "user://campaign_bfs_%d.json" % snap_id
+	bfs_c.save()
+	queue.append("user://campaign_bfs_%d.json" % snap_id)
+	snap_id += 1
+	Campaign.save_path = default_save
+	var budget := 400
+	var acted := 0
+	while not queue.is_empty() and acted < budget:
+		var snap: String = queue.pop_front()
+		var state = Campaign.new()
+		state.host = host_b
+		Campaign.save_path = snap
+		var loaded: bool = state.load_saved()
+		Campaign.save_path = default_save
+		if not loaded:
+			continue
+		for entry in _available_sprites(state):
+			# Light state signature in the key: the same action in a different
+			# flag/result state may lead elsewhere, so it is worth retrying.
+			var pair_key: String = "%d:f%d:r%d:%s" % [state.stage, state.flags.size(),
+				state.results.size(), entry.key]
+			if pairs_b.has(pair_key):
+				continue
+			pairs_b[pair_key] = true
+			var fork = Campaign.new()
+			fork.host = host_b
+			Campaign.save_path = snap
+			fork.load_saved()
+			Campaign.save_path = default_save
+			fork.answer = (acted % 3) != 0
+			host_b.succeed = (acted % 4) != 0
+			await fork.activate(entry.sprite)
+			stages_b[fork.stage] = true
+			Campaign.save_path = "user://campaign_bfs_%d.json" % snap_id
+			fork.save()
+			queue.append("user://campaign_bfs_%d.json" % snap_id)
+			snap_id += 1
+			Campaign.save_path = default_save
+			acted += 1
+			if acted >= budget:
+				break
+	var stages_b_list: Array = stages_b.keys()
+	stages_b_list.sort()
+	print("  branching exploration: %d actions, %d stages: %s" % [acted, stages_b_list.size(), stages_b_list])
+	# The two strategies reach partly different stages: coverage is their union.
+	var combined := {}
+	for st in greedy_list:
+		combined[st] = true
+	for st in stages_b_list:
+		combined[st] = true
+	var combined_list: Array = combined.keys()
+	combined_list.sort()
+	print("  combined coverage union (%d stages): %s" % [combined_list.size(), combined_list])
+	_check("campaign branching exploration extends coverage", combined_list.size() >= greedy_list.size(),
+		"stages %d" % combined_list.size())
+	# Remove the exploration snapshots.
+	var snap_dir := DirAccess.open("user://")
+	if snap_dir != null:
+		for file in snap_dir.get_files():
+			if file.begins_with("campaign_bfs_"):
+				snap_dir.remove(file)
+
 	print("campaign_test failures=%d" % failures)
 	quit(failures)
+
+
+## First sprite of the current stage that carries a Fly Mission (0x0c) effect.
+func _fly_hotspot(campaign):
+	var all := _fly_hotspots(campaign)
+	return all[0] if not all.is_empty() else null
+
+
+## Every sprite of the current stage that carries a Fly Mission (0x0c) effect.
+func _fly_hotspots(campaign) -> Array:
+	var out := []
+	var stage: Dictionary = campaign.current_stage()
+	for sid in stage.scenes:
+		for s in stage.scenes[sid]:
+			for e in s.effects:
+				if e[0] == 0x0c:
+					out.append(s)
+					break
+	return out
+
+
+## Next available sprite of the current stage that has not been activated yet.
+func _next_available_sprite(campaign, seen_pairs: Dictionary):
+	var stage: Dictionary = campaign.current_stage()
+	for sid in stage.scenes:
+		var list: Array = stage.scenes[sid]
+		for i in list.size():
+			var s = list[i]
+			var key := "%d:%s:%d" % [campaign.stage, sid, i]
+			if seen_pairs.has(key):
+				continue
+			if not campaign.available(s):
+				continue
+			return {"key": key, "sprite": s}
+	return null
+
+
+## All available sprites of the current stage as {key, sprite} entries.
+func _available_sprites(campaign) -> Array:
+	var out := []
+	var stage: Dictionary = campaign.current_stage()
+	for sid in stage.scenes:
+		var list: Array = stage.scenes[sid]
+		for i in list.size():
+			var s = list[i]
+			if campaign.available(s):
+				out.append({"key": "%s:%d" % [sid, i], "sprite": s})
+	return out
 
 
 func _check(name: String, ok: bool, detail := "") -> void:

@@ -1,20 +1,21 @@
 """Generate a clean F-16 cockpit front-panel background for the photo/virtual
-cockpit. Unlike a real cockpit photograph, this panel has EMPTY dark recesses at
-exactly the positions where the live gauges (ADI ball, radar, stores, speed,
-altitude, comm) are drawn by cockpit_instruments.gd, so nothing is double-drawn
-over painted-on instruments.
+cockpit. Unlike a real cockpit photograph, this panel has REAL TRANSPARENT
+CUT-OUTS at exactly the positions where the live modules (ADI ball, radar,
+stores, speed, altitude, ICP, ANN) are drawn by cockpit_instruments.gd, so the
+instruments sit physically recessed inside the panel instead of being decals
+painted on top of it.
 
-The recess layout mirrors cockpit_instruments.gd PHOTO constant:
-    speed 0.4375,0.905 0.094x0.15   alti 0.55,0.905 0.094x0.15   raws 0.319,0.64 0.1125x0.16
-    mfd_l 0.32,0.52 0.18x0.26   mfd_r 0.68,0.52 0.18x0.26   comm 0.50,0.84 0.52x0.06
+The cut-out layout is the single source of truth mirrored from
+cockpit_instruments.gd PHOTO constant (centre and size as fractions of the
+panel plane):
+    speed 0.4375,0.905 0.075x0.1333    alti 0.55,0.905 0.075x0.1333
+    raws  0.319,0.64   0.09x0.16       mfd_l 0.32,0.42 0.15x0.2665
+    mfd_r 0.68,0.42    0.15x0.2665     comm  0.50,0.77 0.20x0.111
+    mwarn 0.50,0.22    0.20x0.0888
+Each hole keeps the module's native framebuffer aspect so the live screen is
+never stretched.
 
-The speed/altitude positions come from the original FORM:INST INFO values
-(AIRS x=125 left, ALTI x=161 right, both y=166 on a 320x200 screen).
-
-The raws recess is at the position the original game draws its radar scope
-(FORM:INST:RAWS:INFO x=84 y=112 on a 320x200 screen, NORM shape 36x32).
-
-Output: game/textures/f16_cockpit_panel.png  (1600x900, no original game art)
+Output: game/textures/f16_cockpit_panel.png  (1600x900 RGBA, no original art)
     python tools/gen_f16_panel.py
 """
 import os
@@ -24,14 +25,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "game", "textures", "f16_cockpit_panel.png")
 W, H = 1600, 900
 
-# (key, cx, cy, wfrac, hfrac) — same as cockpit_instruments.gd PHOTO.
+# (key, cx, cy, wfrac, hfrac) — exactly cockpit_instruments.gd PHOTO.
 RECESSES = [
-    ("speed", 0.4375, 0.905, 0.094, 0.15),
-    ("alti",  0.55, 0.905, 0.094, 0.15),
-    ("raws",  0.319, 0.64, 0.1125, 0.16),
-    ("mfd_l", 0.32, 0.52, 0.18, 0.26),
-    ("mfd_r", 0.68, 0.52, 0.18, 0.26),
-    ("comm",  0.50, 0.84, 0.52, 0.06),
+    ("speed", 0.4375, 0.905, 0.075, 0.1333),
+    ("alti",  0.55,   0.905, 0.075, 0.1333),
+    ("raws",  0.319,  0.64,  0.09,  0.16),
+    ("mfd_l", 0.32,   0.42,  0.15,  0.2665),
+    ("mfd_r", 0.68,   0.42,  0.15,  0.2665),
+    ("comm",  0.50,   0.77,  0.20,  0.111),
+    ("mwarn", 0.50,   0.26,  0.20,  0.0888),
 ]
 
 
@@ -74,30 +76,34 @@ def main():
     upf = [int(0.40 * W), int(0.085 * H), int(0.60 * W), int(0.185 * H)]
     rr(d, upf, 10, fill=(30, 35, 38), outline=(54, 60, 63), width=2)
 
-    # Recessed bezels at each live-gauge position.
+    # Opaque bezel frames around each live-module cut-out. The hole itself is
+    # punched into the alpha mask below, so the frame reads as the raised rim
+    # of a recessed instrument.
+    holes = []
     for key, cx, cy, wf, hf in RECESSES:
         cxp, cyp = cx * W, cy * H
         pw, ph = wf * W, hf * H
-        bx0, by0 = cxp - pw / 2 - 8, cyp - ph / 2 - 8
-        bx1, by1 = cxp + pw / 2 + 8, cyp + ph / 2 + 8
-        # Outer bezel frame.
-        rr(d, [bx0, by0, bx1, by1], 12, fill=(24, 28, 30),
+        x0, y0 = cxp - pw / 2, cyp - ph / 2
+        x1, y1 = cxp + pw / 2, cyp + ph / 2
+        holes.append((x0, y0, x1, y1))
+        # Outer bezel frame (opaque plate around the hole).
+        rr(d, [x0 - 14, y0 - 14, x1 + 14, y1 + 14], 14, fill=(26, 30, 33),
            outline=(70, 78, 82), width=3)
-        # Recessed well (near-black) — the live gauge draws inside this.
-        rr(d, [bx0 + 6, by0 + 6, bx1 - 6, by1 - 6], 8, fill=(6, 8, 9),
-           outline=(12, 14, 16), width=2)
-        # Top-inner shadow highlight so the well reads as recessed.
-        d.line([(bx0 + 10, by0 + 8), (bx1 - 10, by0 + 8)], fill=(78, 86, 90), width=2)
-        # Corner screws.
-        for sx, sy in [(bx0 + 10, by0 + 10), (bx1 - 10, by0 + 10),
-                       (bx0 + 10, by1 - 10), (bx1 - 10, by1 - 10)]:
+        # Inner lip just around the cut, so the hole edge reads as a bevel.
+        rr(d, [x0 - 6, y0 - 6, x1 + 6, y1 + 6], 8, fill=None,
+           outline=(88, 96, 100), width=2)
+        rr(d, [x0 - 3, y0 - 3, x1 + 3, y1 + 3], 5, fill=None,
+           outline=(14, 16, 18), width=1)
+        # Corner screws on the bezel.
+        for sx, sy in [(x0 - 8, y0 - 8), (x1 + 8, y0 - 8),
+                       (x0 - 8, y1 + 8), (x1 + 8, y1 + 8)]:
             d.ellipse([sx - 3, sy - 3, sx + 3, sy + 3], fill=(90, 98, 102))
 
     # Panel seams and rivets for texture.
     for x in [0.20, 0.40, 0.60, 0.80]:
         xp = int(x * W)
         d.line([(xp, int(0.11 * H)), (xp, int(0.94 * H))], fill=(33, 38, 41), width=1)
-    for gy in [0.42, 0.70]:
+    for gy in [0.33, 0.60]:
         gp = int(gy * H)
         d.line([(panel[0] + 10, gp), (panel[2] - 10, gp)], fill=(33, 38, 41), width=1)
 
@@ -109,9 +115,18 @@ def main():
     dark = Image.new("RGB", (W, H), (0, 0, 0))
     img = Image.composite(img, dark, vign)
 
+    # Alpha mask: fully opaque panel with exact rectangular cut-outs at the
+    # live-module rects (the instrument quads fill them edge to edge).
+    mask = Image.new("L", (W, H), 255)
+    md = ImageDraw.Draw(mask)
+    for x0, y0, x1, y1 in holes:
+        md.rectangle([round(x0), round(y0), round(x1) - 1, round(y1) - 1], fill=0)
+    img = img.convert("RGBA")
+    img.putalpha(mask)
+
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     img.save(OUT)
-    print("wrote", OUT, "(%dx%d)" % (W, H))
+    print("wrote", OUT, "(%dx%d, %d cut-outs)" % (W, H, len(holes)))
 
 
 if __name__ == "__main__":

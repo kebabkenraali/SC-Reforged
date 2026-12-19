@@ -129,6 +129,33 @@ func setup(model, palette: PackedColorArray, smooth: bool, modern_mesh: Mesh = n
 	health = float(Weapons.kill_number(display_name, 0))
 	max_health = health
 	missiles = Weapons.loadout(model) if model != null else {"AMRAAM": 4, "SWINDERM": 2}
+	if modern_mesh == null and model != null:
+		_apply_dynamics(model)
+
+
+## Flight dynamics from the original FORM:DYNM data (24.8 fixed point):
+## empty mass (DYNM chunk) + fuel capacity (JDYN field 1) as gross mass,
+## afterburner thrust and MIL fraction (THRS chunk). Measured F-16:
+## 8150 + 3162 kg, AF 150000 N, MIL fraction 153/256. Guarded ranges keep
+## the tuned constants whenever the data is absent or implausible.
+func _apply_dynamics(model) -> void:
+	var dynm = model.object_chunk(["FORM:JETP", "FORM:DYNM", "DYNM"])
+	var jdyn = model.object_chunk(["FORM:JETP", "FORM:DYNM", "JDYN"])
+	var thrs = model.object_chunk(["FORM:JETP", "FORM:DYNM", "THRS"])
+	if dynm != null and dynm.size >= 4:
+		var empty_mass: float = float(model.buffer.decode_u32(dynm.off)) / 256.0
+		var fuel_cap := 0.0
+		if jdyn != null and jdyn.size >= 4:
+			fuel_cap = float(model.buffer.decode_u32(jdyn.off)) / 256.0
+		var gross: float = empty_mass + fuel_cap
+		if gross >= 2000.0 and gross <= 40000.0:
+			mass = gross
+	if thrs != null and thrs.size >= 7:
+		var ab: float = float(model.buffer.decode_u32(thrs.off)) / 256.0
+		var frac: float = float(model.buffer[thrs.off + 4]) / 256.0
+		if ab >= 10000.0 and ab <= 300000.0 and frac > 0.1 and frac < 0.95:
+			thrust_ab = ab
+			thrust_mil = ab * frac
 
 
 ## Applies a custom weapon loadout (from the loadout screen).
@@ -490,8 +517,15 @@ func _fly_formation() -> bool:
 		return false
 	var lead: Node3D = formation_leader
 	if lead.on_ground and not on_ground:
-		# Leader still on the runway: hold overhead.
-		var orbit := lead.global_position + Vector3(cos(Time.get_ticks_msec() / 9000.0), 0, sin(Time.get_ticks_msec() / 9000.0)) * 3000.0
+		# Leader still on the runway: hold overhead. The orbit phase follows
+		# the scene's sim time (deterministic under --seed); the wall clock
+		# would make formation holds diverge between oracle runs.
+		var t := Time.get_ticks_msec() / 1000.0
+		if scene_ref != null:
+			var st = scene_ref.get("_sim_time")
+			if st != null:
+				t = float(st)
+		var orbit := lead.global_position + Vector3(cos(t / 9.0), 0, sin(t / 9.0)) * 3000.0
 		steer_towards(orbit + Vector3.UP * 700.0)
 		throttle = 0.75
 		return true

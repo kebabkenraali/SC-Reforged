@@ -22,7 +22,7 @@ yksittäinen tehtävä, vastaavat alkuperää mahdollisimman tarkasti.
 | Pelaajan reittilohko | `slots[3]` oli vain dataa; VM ei ajanut sitä | `A1`/`A5`/`AB`/`A2` ajetaan VM:ssä, `E != 0` pysäyttää tikin vain pelaajalla | `flight_scene.gd`, `mission_vm.gd` (`stop_on_busy`) |
 | Onnistuminen | englannin "mission accomplished" -teksti ajonaikaisesti | `0F`-exit ja skriptilippu tunnistetaan; radio-teksti jätettiin lopulta ajonaikaiseksi, koska sen poistaminen rikkoi MISN-1A:n täyden lennon | `flight_scene.gd` |
 | `09 x` | ohitettiin | `A2`/`A4` ottavat SPOTin lisäargumentista (dekompiloitu `arg_8`) | `flight_scene.gd` |
-| Waypoint-säde | kiinteä 6 km | alkuperäinen AREA-säde, 1,5 km lattia | `flight_scene.gd` |
+| Waypoint-säde | kiinteä 6 km | AREA-säde, pohja 6 km (`maxf(6000, wp.radius)`); 1,5 km on KATTO vain A5-tilanteessa (`flight_scene.gd:1459-1466`) - ei lattia. [KORJATTU 2026-12-16] | `flight_scene.gd` |
 | `B6`–`B9` | `sc_bits` ilman vaikutusta | B6/B7 = tutkanäkyvyys, B8/B9 = tiimi 1/2 | `flight_scene.gd`, `cockpit_instruments.gd`, `f16_3d_cockpit.gd` |
 | PROG `94`/`99` | sanakirjastubi | dekompiloidun `sub_524EB` mukainen osan tuhoaminen | `mission_vm.gd:host.vm_destroy`, `flight_scene.gd:vm_destroy` |
 | PROG `B3`–`B5` | hyväksytty mutta ei vaikutusta | expression-taulun merkinnän ratkaisu `vm_prepare_action` | `mission_vm.gd`, `flight_scene.gd`, `prog_ops_test` |

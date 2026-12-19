@@ -20,6 +20,11 @@ var stages := []        # [{ id, effects: [[op,arg]], scenes: { scene_id: [sprit
 ## weap: [[op, weapon, count]], pilt: [[op, pilot, field, value]] }.
 ## op 0 = add, 1 = subtract, 2 = set. Money is in thousands of dollars.
 var changes := {}
+## Default weapon loadouts (FORM LOAD / LOAD chunks): preset id ->
+## [[weapon index, count], ...]. Chunk layout: u8 id, then (weapon, count)
+## u8 pairs; weapon indexes follow campaign WEAPONS order. Effect 0x16/0x2b
+## selects the preset by id (255 = none); the loadout screen pre-fills it.
+var loadouts := {}
 ## Mission names in campaign order (FORM MLST / DATA): matches misn2op INFO.
 var mission_list := []
 var screens := {}       # scene_id -> { tune, back_pals, back_shapes, fore_pal, sprites: [] }
@@ -50,6 +55,7 @@ static func _pairs(buf: PackedByteArray, node) -> Array:
 
 func _parse_gameflow(buf: PackedByteArray) -> void:
 	var nodes = Iff.parse(buf)
+	_parse_loadouts(buf, nodes)
 	_parse_economy(buf, nodes)
 	var root = Iff.find(nodes, ["FORM:GAME"])
 	if root == null:
@@ -66,8 +72,35 @@ func _parse_gameflow(buf: PackedByteArray) -> void:
 				sprites.append({"id": buf[spi.off] if spi else -1,
 					"effects": _pairs(buf, Iff.find(sp.children, ["EFCT"])),
 					"requires": _pairs(buf, Iff.find(sp.children, ["REQU"]))})
-			stage.scenes[buf[sinfo.off]] = sprites
+			# A stage may repeat a SCEN id (tactical stage 19 repeats scenes
+			# 11/13/14/107/135; the repeat of scene 11 is a strict subset).
+			# Dict assignment would silently drop the earlier form's unique
+			# sprites (tactical scene 11 sprites 3 and 18). Merge by sprite
+			# id, first occurrence wins; identical repeats change nothing.
+			var sid: int = buf[sinfo.off]
+			if stage.scenes.has(sid):
+				var have := {}
+				for old in stage.scenes[sid]:
+					have[int(old.id)] = true
+				for sp in sprites:
+					if not have.has(int(sp.id)):
+						stage.scenes[sid].append(sp)
+			else:
+				stage.scenes[sid] = sprites
 		stages.append(stage)
+
+
+func _parse_loadouts(buf: PackedByteArray, nodes: Array) -> void:
+	var root = Iff.find(nodes, ["FORM:LOAD"])
+	if root == null:
+		return
+	for chunk in Iff.find_all(root.children, "LOAD"):
+		if chunk.size < 1:
+			continue
+		var preset := []
+		for k in range(1, chunk.size - 1, 2):
+			preset.append([buf[chunk.off + k], buf[chunk.off + k + 1]])
+		loadouts[buf[chunk.off]] = preset
 
 
 func _parse_economy(buf: PackedByteArray, nodes: Array) -> void:
@@ -114,7 +147,7 @@ func _parse_options(buf: PackedByteArray) -> void:
 		var info = Iff.find(sc.children, ["INFO"])
 		var tune = Iff.find(sc.children, ["TUNE"])
 		var s := {"tune": buf[tune.off] if tune else -1, "back_pals": [], "back_shapes": [],
-			"fore_pal": -1, "sprites": []}
+			"fore_pal": -1, "sprites": [], "extr": []}
 		var back = Iff.find(sc.children, ["FORM:BACK"])
 		if back != null:
 			for c in back.children:
@@ -144,6 +177,13 @@ func _parse_options(buf: PackedByteArray) -> void:
 								for q in k.size / 2:
 									sp.sequence.append(buf.decode_u16(k.off + q * 2))
 					s.sprites.append(sp)
+		var extr_form = Iff.find(sc.children, ["FORM:EXTR"])
+		if extr_form != null:
+			# Ordered (EXTR_ID, SHAPE_ID) u8 pairs; loadout screens index this
+			# list by position for the weapon-on-aircraft overlay sprites.
+			for k in extr_form.children:
+				if k.id == "SHAP" and k.size >= 2:
+					s.extr.append([buf[k.off], buf[k.off + 1]])
 		screens[buf[info.off]] = s
 
 

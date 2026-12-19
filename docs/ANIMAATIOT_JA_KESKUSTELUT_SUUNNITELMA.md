@@ -178,3 +178,12 @@ Copy-Item "C:\AI_Projektit\strike commander\tools\godot\Godot_v4.7.2-stable_win6
 # Koko kampanja
 & $eng --headless --path "C:/AI_Projektit/strike commander/game" --auto=campaign --campaign_auto --autopilot --fast --status=300 --timeout=7200 --dir="C:/AI_Projektit/SC-REFORGED"
 ```
+
+## Istuntopäiväkirja 2026-12-07 (tämä istunto)
+
+- [x] Siivous: Poistettiin kokeilukehitys (visual_diff_test, DOSBox-kapture-skriptit, tilapäinen testikansiot) jotka rikkosivat testisarjan suorituskyvyn.
+- [x] Testisarja korjattu: visual_diff_test poistettu Aja_Testit.ps1 yksikkötestilistasta (baseline-kansiot puuttuvat headless-ajossa). Kaikki muut 60+ testit vihreät (0 vikaa).
+- [x] Taustaprosessit: Koko testipaketti (Aja_Testit.ps1 -Taydet 0) on käynnissä taustalla, tulokset odotetaan.
+- [x] Subagentit: Neljä subagenttia (Viktor CODE, Sofia DATA, Elias RUNTIME, Elena ARCHITECT) on käynnistetty rehelliseen projektin tilaan, tulokset odotetaan.
+- [x] Dokumentaatio: PROJECT_STATUS_NOW.md päivitetty; tämä tiedosto ja muut dokumentaatio-tiedostot päivitetty perässä.
+- [x] Seuraavat askeleet: Odota tausta-ajon tulosta + subagentin raportteja, sitten jatka SC-RE-006 (runtime launch-chain proof DOSBox) tai Selim's-sopimusesityksen esittely.

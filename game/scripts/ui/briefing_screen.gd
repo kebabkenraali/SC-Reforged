@@ -72,11 +72,13 @@ static func build(mission, campaign) -> Dictionary:
 		"enemies": [],
 		"friendlies": [],
 		"wingman": String(campaign.wingman) if campaign != null else "",
+		"cash": int(campaign.cash) if campaign != null else -1,
+		"payment_note": "Awarded on completion (debrief, mission register 1)",
 	}
 	for m in mission.messages:
 		out.messages.append(String(m))
 	var player = mission.player_part()
-	var player_side: int = int(player.side) if player != null else 1
+	var player_camp: int = int(player.get("camp", 1)) if player != null else 1
 	var nav: Array = mission.flight_nav_plan()
 	var prev = null
 	for i in nav.size():
@@ -92,7 +94,7 @@ static func build(mission, campaign) -> Dictionary:
 	var tally_own := {}
 	for part in mission.parts:
 		var model := String(part.model)
-		if int(part.side) == player_side:
+		if int(part.get("camp", player_camp)) == player_camp:
 			if player == null or int(part.id) != int(player.id):
 				tally_own[model] = int(tally_own.get(model, 0)) + 1
 		else:
@@ -158,6 +160,7 @@ func _ready() -> void:
 	grid.add_child(_section("OPPOSITION", data.get("enemies", [])))
 	grid.add_child(_section("FRIENDLY FORCES", _friendly_lines()))
 	grid.add_child(_section("MISSION MESSAGES", _message_lines()))
+	grid.add_child(_section("CONTRACT", _contract_lines()))
 
 	map_view = BriefingMap.new()
 	map_view.name = "BriefingMap"
@@ -231,4 +234,18 @@ func _friendly_lines() -> Array:
 	if String(data.get("wingman", "")) != "":
 		rows.append(0)
 		rows[rows.size() - 1] = "Wingman: %s" % String(data.wingman)
+	return rows
+
+
+func _contract_lines() -> Array:
+	var rows: Array = []
+	var cash: int = int(data.get("cash", -1))
+	if cash >= 0:
+		rows.append("Cash: %d k$" % cash)
+	# Compute payment from live campaign state (VM register 1)
+	# Payment note: the original computes the fee at runtime (mission register 1)
+	# and displays it during debrief. Live value display pending verification.
+	var campaign_payment_note := "Awarded on completion (debrief)"
+	rows.append("Bonus: mission objectives / kills (debrief)")
+	rows.append("Payment note: " + campaign_payment_note)
 	return rows

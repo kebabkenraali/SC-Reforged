@@ -11,6 +11,8 @@ signal main_menu
 ##   waypoints: [{ name, reached }], stats: [[label, value]], log: [String] }
 var report := {}
 var campaign_mode := false
+## Consecutive failed attempts of the current mission (unattended runs).
+static var _fail_count := 0
 
 
 func _ready() -> void:
@@ -96,6 +98,32 @@ func _ready() -> void:
 	menu.pressed.connect(func(): main_menu.emit())
 	buttons.add_child(menu)
 	again.grab_focus()
+	# Unattended runs: show the debrief briefly, then a success goes back to
+	# the base while anything else flies the mission again - up to three
+	# attempts, after which the loss is accepted and the campaign moves on.
+	if _auto_run():
+		await get_tree().create_timer(2.5).timeout
+		if result == "success":
+			_fail_count = 0
+			main_menu.emit()
+		else:
+			_fail_count += 1
+			print("DEBRIEF: mission %s - attempt %d/3" % [result, _fail_count])
+			if _fail_count >= 3:
+				_fail_count = 0
+				print("DEBRIEF: giving up after 3 attempts, continuing the campaign")
+				main_menu.emit()
+			else:
+				fly_again.emit()
+
+
+## True in demo/automated runs (flags may come before or after "--").
+func _auto_run() -> bool:
+	for a in OS.get_cmdline_user_args() + OS.get_cmdline_args():
+		if a == "--demo" or a.begins_with("--auto") or a == "--campaign_auto" \
+				or a == "--autopilot" or a == "--autoplay":
+			return true
+	return false
 
 
 func _caption(t: String) -> Label:

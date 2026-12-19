@@ -14,6 +14,14 @@ class FakeScene extends Node:
 	var terrain = FakeTerrain.new()
 
 
+class FakeTarget extends Node3D:
+	var alive := true
+	var display_name := "BANDIT"
+
+	func center() -> Vector3:
+		return global_position
+
+
 func _initialize() -> void:
 	await process_frame
 	var host := FakeScene.new()
@@ -70,6 +78,32 @@ func _initialize() -> void:
 		and windows.impact.global_position.distance_to(Vector3.ZERO) < 1.0,
 		"bomb impact marker follows predicted impact")
 	windows.hide_all()
+
+	# Designated-target window: mirrored upper-right, close-up on the lock.
+	var ft = FakeTarget.new()
+	aircraft.add_child(ft)
+	ft.global_position = Vector3(100, 0, 0)
+	windows.show_target(ft, "BANDIT")
+	await process_frame
+	await process_frame
+	_check(windows.target_quad != null and windows.target_quad.visible
+		and windows.target_quad.position.x > windows.track_quad.position.x,
+		"target window visible on the opposite (right) corner")
+	_check(windows.target_label != null and windows.target_label.text == "TARGET  BANDIT",
+		"target window title")
+	var cam_pos: Vector3 = windows.target_cam.global_position
+	var to_aim: Vector3 = (ft.global_position - cam_pos).normalized()
+	_check(cam_pos.distance_to(ft.global_position) > 10.0 and cam_pos.distance_to(ft.global_position) < 70.0
+		and -windows.target_cam.global_transform.basis.z.dot(to_aim) > 0.9,
+		"target camera frames the designated target close-up")
+	ft.alive = false
+	windows._process(0.05)
+	_check(windows.target_timer <= 1.2, "killed target lingers only briefly")
+	windows.set_arcade(false)
+	windows._process(0.05)
+	_check(not windows.target_quad.visible, "target window hidden in Realistic mode")
+	windows.set_arcade(true)
+
 	windows.show_event("Test event", 4.0)
 	await process_frame
 	_check(windows.event_quad.visible and windows.event_label.text == "Test event", "event window in Realistic mode")

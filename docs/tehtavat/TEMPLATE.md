@@ -1,6 +1,6 @@
 # TEMPLATE – tehtävämääritys
 
-Automaattinen rakenteellinen tiivistelmä 24.11.2026. Lähde: pelaajan oman
+Automaattinen rakenteellinen tiivistelmä 2026-12-11. Lähde: pelaajan oman
 asennuksen `MISSIONS/TEMPLATE.IFF`. Ei alkuperäistä vuoropuhelua.
 
 ## Perustiedot

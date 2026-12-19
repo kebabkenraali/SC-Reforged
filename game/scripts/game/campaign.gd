@@ -8,7 +8,9 @@
 ##   conditions 09 n / 0a n flag n clear / set, 14 / 15 last answer yes / no, 16 fly,
 ##   20 n mission n succeeded; 21 n: next n conditions all hold; 1e else, 1f endif
 ##   10 save  11 load  12 n transport (map animation n)  13 kill board  17 catalog  19 ledger
-## Sprite requirements (REQU) are pairs (value, flag): flag must equal value.
+## Sprite requirements (REQU) are pairs (value, flag). The port reads them
+## as bool(flag) == bool(value); whether the original compares byte equality
+## or >= is OPEN (values 2/3/9 occur; see docs/HEADLESS_AUDIT_2026-12-11.md).
 ## The `host` (the base screen) plays conversations, cut-scenes and flights.
 extends RefCounted
 
@@ -27,6 +29,7 @@ var flags := {}                 # flag id -> bool
 var next_stage := -1
 var _pending_fly := false
 var mission := -1               # mission number selected by 0c
+var weapon_loadout_id := 255    # FORM LOAD preset selected by effect 16/2b (255 = none)
 var wingman := ""
 var results := {}               # mission number -> 1 succeeded / 2 failed (read by 20 n)
 var answer := true              # last yes / no answer in a conversation (read by 14 / 15)
@@ -48,6 +51,11 @@ var weapons := [0, 0, 0, 0, 0, 0, 0, 0, 0]   # stock of WEAPONS (+0x261)
 var pilots := []                # 8 x [air kills, ground kills, status]; 0 = the player
 var stat := [0, 0, 0, 0]        # mission registers 2..5 of the last flight (conditions 25, 27-29)
 var player_scored := false      # +0xed: the player got kills (effect 1a)
+var result7 := false            # STAT word 7: tactical IF_RESULT_7 (effect 2a),
+                                # set by the 20-condition (see _condition)
+var loaded_flag := false        # OPTTEST campaign byte +0x3d6: set when a
+                                # savegame is loaded; base effect 2a tests it
+var tune_modifier := 0          # byte +0x3db: music set selected by effect 26
 var game_over := 0              # 0xfe too many planes lost, 0xff out of money
 var fresh_campaign := true      # only a new campaign may use the starter loadout fallback
 var names := {"N": "Jack", "S": "Reed", "C": "Blade"}
@@ -163,6 +171,10 @@ func _reset_economy() -> void:
 	_reset_pilots()
 	stat = [0, 0, 0, 0]
 	player_scored = false
+	result7 = false
+	loaded_flag = false
+	tune_modifier = 0
+	weapon_loadout_id = 255
 	game_over = 0
 
 
@@ -203,6 +215,29 @@ static func _apply(v: int, op: int, amount: int) -> int:
 	return v
 
 
+## The FORM LOAD preset selected by effect 16/2b, clamped to the weapon
+## stock and rounded down to pairs (the original's applyDefaultLoadout).
+## Returns null when no preset is selected or the id has no preset; the
+## loadout screen additionally clamps to free hardpoint slots.
+func preset_loadout():
+	if weapon_loadout_id == 255:
+		return null
+	var preset = gameflow().loadouts.get(weapon_loadout_id)
+	if preset == null:
+		return null
+	var out := {}
+	for pair in preset:
+		var wi: int = int(pair[0])
+		var cnt: int = int(pair[1])
+		if wi < 0 or wi >= WEAPONS.size():
+			continue
+		cnt = mini(cnt, int(weapons[wi]) if wi < weapons.size() else 0)
+		cnt -= cnt % 2
+		if cnt > 0:
+			out[WEAPONS[wi]] = int(out.get(WEAPONS[wi], 0)) + cnt
+	return out
+
+
 ## Charged when a flight starts (the original's hand-over to STRIKE.EXE).
 func charge_flight() -> void:
 	cash -= overhead + purchases
@@ -224,6 +259,7 @@ func apply_report(r) -> int:
 	planes_lost += planes_lost_last
 	plane_costs = planes_lost_last * PLANE_COST
 	stat = [int(regs.get(2, 0)), int(regs.get(3, 0)), int(regs.get(4, 0)), int(regs.get(5, 0))]
+	result7 = false
 	cash += int(regs.get(1, 0)) & 0xffff
 	if pilots.size() < 8:
 		_reset_pilots()
@@ -400,6 +436,12 @@ func run(effects: Array) -> void:
 			else:
 				depth -= 1
 			continue
+		# OR_GROUP (decimal 33 = byte 0x21): the next n effects are conditions
+		# that must all hold. Byte 0x15 is decimal 21 = MISS_REJECTED, an
+		# ordinary condition ("last answer was no") - it must NOT be treated
+		# as the group header. Data proof: 0x15 occurs 6 times in the base
+		# game, always right after a conversation with arg 0 and a matching
+		# 1f; 0x21 never occurs. (HEADLESS_AUDIT 2026-12-11.)
 		if op == 0x21:
 			all_of = arg
 			continue
@@ -458,14 +500,18 @@ func run(effects: Array) -> void:
 			0x2b:
 				# WEAPON_LOADOUT_ALT (TOGameflow::opWeaponLoadoutAlt): the F-22
 				# loadout screen also gates the flight, like effect 16 in the
-				# base campaign. The argument selects the alternate loadout.
+				# base campaign. The argument selects the FORM LOAD preset.
+				weapon_loadout_id = arg
 				if host.has_method("choose_loadout"):
 					if await host.choose_loadout(mission):
 						_pending_fly = true
 			0x26:
-				# Sound-module setup at stage start. The original selects one
-				# of the GAMEFLOW.ADL modules (1..3 by location). Route it
-				# through the same host music call as effect 18.
+				# TUNE_MODIFIER (OPTTEST handler 0xbcdc): stores the byte at
+				# campaign+0x3db and selects the music set for the location.
+				# The port routes it through the same host music call as
+				# effect 18 (GAMEFLOW.ADL module numbering is a documented
+				# approximation, see HEADLESS_AUDIT §12).
+				tune_modifier = arg
 				if host.has_method("play_music"):
 					host.play_music(arg)
 			0x12:
@@ -482,12 +528,25 @@ func run(effects: Array) -> void:
 			0x19:
 				await _office_screen("ledger", ledger_text())
 			0x1a:
-				# After a flight in which the player scored: the kill board update.
+				# After a flight in which the player scored: kill-marks scene
+				# (EndMissionScene: nose art with the player's kill marks).
 				if player_scored:
-					await _office_screen("kills", "Kill board updated: %d air / %d ground kills." % [pilots[0][0], pilots[0][1]])
+					await _office_screen("marks", "Kill marks: %d air / %d ground kills." % [pilots[0][0], pilots[0][1]])
 			0x1b:
 				if arg < pilots.size():
 					pilots[arg][2] = 0
+			0x2c:
+				# RESTORE_PILOT (tactical, decimal 44): inverse of 1b - pilot
+				# arg returns to the kill-board roster (status 1). Data: 2 uses,
+				# both arg 6. (libRealSpace TOGameflow; DOS run OPEN.)
+				if arg < pilots.size():
+					pilots[arg][2] = 1
+			0x2d:
+				# SHOW_KILL_MARKS_ALT (tactical, decimal 45): alternate kill-marks
+				# scene (TOKillMarks: backdrop shape 13, palette 1) when the
+				# player scored on the last flight, like 1a.
+				if player_scored:
+					await _office_screen("marks", "Kill marks: %d air / %d ground kills." % [pilots[0][0], pilots[0][1]])
 			0x1d:
 				# Game over: too many planes lost or out of money.
 				if planes_lost > MAX_PLANES_LOST:
@@ -542,7 +601,9 @@ func run(effects: Array) -> void:
 func _condition(op: int, arg: int) -> bool:
 	match op:
 		0x16:
-			# Weapon-loading screen (argument: loadout set, not decoded).
+			# Weapon-loading screen; the argument selects the FORM LOAD
+			# preset the screen pre-fills (255 = none in the original).
+			weapon_loadout_id = arg
 			if mission < 0:
 				return false
 			var go: bool = await host.choose_loadout(mission) if host.has_method("choose_loadout") else true
@@ -558,7 +619,17 @@ func _condition(op: int, arg: int) -> bool:
 		0x15:
 			return not answer
 		0x20:
-			return int(results.get(arg, 0)) == 1
+			var ok20: bool = int(results.get(arg, 0)) == 1
+			if tactical and ok20 and flag(88):
+				# TOPTTST1 handler 0xbd15: exit byte +0xf9==2 and flag 88 set
+				# the result byte (+0x3d7); it is only ever set here, and
+				# reset when a flight report is applied.
+				result7 = true
+			return ok20
+		0x2a:
+			# Base: loaded-savegame byte (+0x3d6, OPTTEST handler 0xbd22).
+			# Tactical: result7 byte (+0x3d7, TOPTTST1 handler 0xbddb).
+			return result7 if tactical else loaded_flag
 		0x25, 0x27, 0x28, 0x29:
 			# Mission registers 2..5 of the last flight (STAT words 2..5).
 			return stat[[0x25, 0x27, 0x28, 0x29].find(op)] != 0
@@ -570,7 +641,13 @@ func _condition(op: int, arg: int) -> bool:
 func activate(sprite: Dictionary) -> void:
 	if busy or not available(sprite):
 		return
+	var _dbg: bool = OS.get_cmdline_args().has("--debug_hotspots") or OS.get_cmdline_user_args().has("--debug_hotspots")
+	if _dbg:
+		print("HOTSPOT '%s' effects=%s" % [sprite.get("label", ""), str(sprite.effects)])
 	await run(sprite.effects)
+	if _dbg:
+		print("  AFTER: flags=%s answer=%s stage=%d screen=%d next_stage=%d mission=%d" % [
+			str(flags), str(answer), stage, screen, next_stage, mission])
 
 
 # --- persistence --------------------------------------------------------------
@@ -590,7 +667,8 @@ func save() -> void:
 		"mission": mission, "wingman": wingman, "names": names, "results": res,
 		"economy": {"cash": cash, "overhead": overhead, "purchases": purchases,
 			"plane_costs": plane_costs, "planes_lost": planes_lost, "planes_lost_last": planes_lost_last,
-			"score": score, "weapons": weapons, "pilots": pilots, "stat": stat}}))
+			"score": score, "weapons": weapons, "pilots": pilots, "stat": stat, "result7": result7,
+			"weapon_loadout_id": weapon_loadout_id, "tune_modifier": tune_modifier}}))
 
 
 static func has_save() -> bool:
@@ -628,4 +706,8 @@ func load_saved() -> bool:
 		pilots = e.pilots.map(func(p): return p.map(func(v): return int(v)))
 	if e.has("stat"):
 		stat = e.stat.map(func(v): return int(v))
+	result7 = bool(e.get("result7", false))
+	weapon_loadout_id = int(e.get("weapon_loadout_id", 255))
+	loaded_flag = true
+	tune_modifier = int(e.get("tune_modifier", 0))
 	return true

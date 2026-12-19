@@ -70,6 +70,14 @@ func _initialize() -> void:
 				print("FAIL F-16 store display includes a weapon with no rounds: ", displayed_stores)
 				failures += 1
 			f.player.missiles = original_stores
+		if name == "F-22" and f.cockpit_instruments != null:
+			# MONI/MFDS screens exist in F22-CKPT too: the right CRT and the
+			# comm strip must be built even though FORM:INST has only RAWS+MWRN.
+			if f.cockpit_instruments.status_display == null or f.cockpit_instruments.icp_display == null:
+				print("FAIL F-22 missing MFD/COMM screens (status=",
+					f.cockpit_instruments.status_display != null, " icp=",
+					f.cockpit_instruments.icp_display != null, ")")
+				failures += 1
 		var cam: Transform3D = f.rig.camera.global_transform
 		if not is_finite(cam.origin.x) or not is_finite(cam.origin.y) or not is_finite(cam.origin.z):
 			print("FAIL ", name, " cockpit camera has non-finite position")
@@ -79,6 +87,15 @@ func _initialize() -> void:
 		f.free()
 		await process_frame
 	_check("four aircraft have original cockpit data", with_data == 4, str(with_data))
+	# F-16/F-22 screen split: MONI/MFDS screens come from each aircraft's CKPT,
+	# while FORM:INST keys stay aircraft-specific (F-22: RAWS+MWRN only).
+	var Profile = load("res://scripts/game/cockpit_profile.gd")
+	var f16: Dictionary = Profile.get_profile_static("F-16")
+	var f22: Dictionary = Profile.get_profile_static("F-22")
+	_check("F-16 screens include MFD/COMM", f16.screens.has("mfd_l") and f16.screens.has("mfd_r") and f16.screens.has("comm"), str(f16.screens))
+	_check("F-22 screens include MFD/COMM", f22.screens.has("mfd_l") and f22.screens.has("mfd_r") and f22.screens.has("comm"), str(f22.screens))
+	_check("F-22 instruments exclude MFD/COMM", not f22.instruments.has("mfd_l") and not f22.instruments.has("comm"), str(f22.instruments))
+	_check("F-22 keeps RAWS+MWRN instruments", f22.instruments.has("raws") and f22.instruments.has("mwarn"), str(f22.instruments))
 	print("cockpit_test failures=", failures)
 	quit(failures)
 

@@ -63,7 +63,7 @@ Varmuus: **V** = luettu käsittelijästä; **T** = rakenne varma, pelimerkitys p
 | `12 n` | 12 | kuljetusanimaatio n | V | ✓ |
 | `13` | 54 | tappotaulu (moduuli 4b32) | T | viesti (pelaajan pudotukset) |
 | `14`/`15` | 20 / 6 | ehto: viimeisin vastaus kyllä / ei | V | ✓ |
-| `16 n` | 42 | **ehto: aseidenlatausruutu**, tosi kun pelaaja valitsee lennon; argumentti välitetään kuorman valmisteluun (merkitys avoin) | V / A (n) | ✓ (17.11.) |
+| `16 n` | 42 | **ehto: aseidenlatausruutu**, tosi kun pelaaja valitsee lennon; argumentti on FORM LOAD -presetin id (11.12.2026 purettu: preset esitäyttää ruudun, varastorajoitteinen) | V | ✓ |
 | `17 n` | 43 | asekatalogi (moduuli 4b36) | T | viesti |
 | `18 n` | 11 | musiikkikappale n | V / T | ✓ GAMEFLOW.ADL (17.11.) |
 | `19` | 54 | kirjanpito (moduuli 4b36): kassa, yleiskulut, konekorvaukset, ostot | V | viesti (luvut) |
@@ -73,13 +73,16 @@ Varmuus: **V** = luettu käsittelijästä; **T** = rakenne varma, pelimerkitys p
 | `1d` | 12 | peli ohi: menetettyjä koneita > 16 tai kassa < 0 → lopetus (0xfe / 0xff), listan ajo päättyy | V | ✓ (viesti + `end_campaign`) |
 | `1e` / `1f` | 117 / 159 | else / endif | V | ✓ |
 | `20 n` | 62 | ehto: tehtävän n tulos = 1 (onnistui) | V | ✓ |
-| `21 n` | 0 | n seuraavaa ehtoa, kaikkien tosia | V | ✓ |
+| `21 n` | 0 | tavu `0x21` (desimaali 33, OR_GROUP): n seuraavaa ehtoa, kaikkien tosia. Huom: tavu `0x15` on desimaali 21 = `15`-ehto (MISS_REJECTED), ei ryhmäotsake – portti tulkitsi tämän väärin 11.12.2026 asti (ks. HEADLESS_AUDIT §2) | V | ✓ (0x21) |
 | `22 n` | 94 | kirjanpitotapahtuma n (`FORM STAT / CHNG`, ks. Talous) | V | ✓ |
 | `23` | 0 | ehto, aina epätosi (alkuperäisen bugi) | V | ✓ |
 | `24` | 27 | jos edellisellä lennolla menetettiin kone: musiikki 8 ja keskustelu 252 (tai 253, kun `+0xf8` = 2) | V | ✓ (252 / 253) |
 | `25` | 7 | ehto: edellisen lennon tehtävärekisteri 2 ≠ 0 | V | ✓ |
 | `26 n` | 18 | äänimoduulin asetus n (vaiheiden alussa: 1, 2, 3 sijainnin mukaan) | V / A | – |
-| `27`–`29` / `2a` | 0 | ehdot: tehtävärekisterit 3–5 ≠ 0 / kenttä `+0x3d6` (lähde avoin) | V | ✓ / epätosi |
+| `27`–`29` / `2a` | 0 / 0 base, 6 tactical | ehdot: tehtävärekisterit 3–5 ≠ 0 / IF_LOADED_FLAG: base aina epätosi; tactical IF_RESULT_7 (STAT-sana 7, asettuu `20`-ehdosta onnistuminen + lippu 88) | V (base) / T (tactical) | ✓ |
+| `2b n` | 0 base, 6 tactical | WEAPON_LOADOUT_ALT: F-22-kuormausruutu, ehdon tapaan portti odottaa valintaa | T | ✓ |
+| `2c n` | 2 tactical | RESTORE_PILOT n: pilottitaulukon tila = 1 (käännepäri `1b`) | T | ✓ (11.12.2026) |
+| `2d` | 16 tactical | SHOW_KILL_MARKS_ALT: vaihtoehtoinen tappomerkkikohtaus `1a`:n else-parina kun pelaaja pudotti jotain; portti näyttää tappotaulun – alkuperäisen alt-visuaalin toteutus auki | T / A (visuaali) | osittain |
 
 ## Mitä muuttui remakessa (17.11.2026)
 
@@ -179,4 +182,7 @@ ajoissa ruutu sulkeutuu itsestään. Testit: `campaign_test.gd`.
   `apply_report()` (26.11.2026); `WPNS` korvaa varaston, `SCOR` lisää pisteet
   ja `DIED` merkitsee siipimiehet.
 - Tappotaulun päivitysanimaatio (`1a`; nyt sama taulu) ja ruutujen äänet.
-- `26 n`:n äänimerkitys, `16 n`:n argumentti, kenttien `+0xf8` ja `+0x3d6` merkitys.
+- `26 n`:n äänimerkitys (portti soittaa sen kuten `18`: GAMEFLOW.ADL-moduulina; libRealSpace lukee sen tune-modifier/set-valintana – ks. HEADLESS_AUDIT §12), kenttien `+0xf8` ja `+0x3d6` merkitys.
+- REQU-vertailusemantiikka (bool vs. yhtäsuuruus vs. ≥): ero koskee enintään kolmea base-spriteä; tarkistus on paikannettu OPTTEST.EXE:n overlay-funktioihin (`ab1:332/4f4`, chunk-asema `0x11d69`) – niiden purku tai DOS-ajo ratkaisee. Ks. `docs/HEADLESS_AUDIT_2026-12-11.md` §4 ja §13.
+- `23`/`25`-ehdot ratkaistu binaarista 11.12.2026: `25` testaa rekisteritavua `+0x3d7` (portti oikein, libRealSpace väärin); `23` on aina-epätosi kuolleen hyppyhaaran vuoksi (OPTTEST `0xbc85`). Ks. HEADLESS_AUDIT §13.
+- Duplikaatti-SCENien käsittely tactical-vaiheessa 19: portti yhdistää sprite-id:n mukaan (ensimmäinen voittaa); DOS:n oma tapa (ensimmäinen/viimeinen/yhdistä) on OPEN. Ks. HEADLESS_AUDIT §3.

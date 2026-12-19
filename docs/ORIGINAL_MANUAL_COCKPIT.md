@@ -20,9 +20,9 @@ vastaavat meidän toteutustamme. Manuaalin tekstiä tai kuvia ei kopioitu.
 - asemoodit: DGFT, SRM, MRM, STRF, I-R, CCIP ja CCRP.
 
 Meidän `hud.gd` toteuttaa suurimman osan: nopeus-, korkeus- ja suuntanauhat,
-G-luvut, GEAR/FLAPS/BRAKE, FUEL/STALL, aseet, `IN RNG`, `R`, `C`, `D` sekä
-`MISSILE WARNING`, TWI/RAW-scope ja CCRP-palkit. **Puuttuu/osittain:** Mach-luku
-ja kaasun asento.
+G-luvut, GEAR/FLAPS/BRAKE, FUEL/STALL, aseet, `IN RNG`, `R`, `C`, `D`, Mach-luku,
+kaasun asento (THR 1-5 + AB, alkuperäisen MIL/AFT-asteikko) sekä
+`MISSILE WARNING`, TWI/RAW-scope ja CCRP-palkit.
 
 ## MFD-näytöt
 
@@ -56,7 +56,7 @@ uhkasta: `shots/twi_crop.png` (kolmio ja TWI-teksti näkyvät).
 ## Seuraavat sovitukset
 
 1. Lisää TWI/RAW-paneeli HUD:n vasempaan alakulmaan (khaki/amber ikonit).
-2. Lisää Mach- ja throttle-lukemat nopeusnauhan alle.
+2. [x] Mach- ja throttle-lukemat nopeusnauhan alla (2026-12-18: `M%.2f` ja `THR 1-5 + AB`).
 3. CCRP-palkit on toteutettu `game/scripts/ui/ccrp_overlay.gd`:ssä osana
    pommin seurantaikkunaa (death dot, fall line ja lähentyvät palkit).
    Visuaalinen todiste: `shots/ccrp_viewport.png` (480×270, death dot ja

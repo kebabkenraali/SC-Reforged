@@ -2,6 +2,18 @@
 extends SceneTree
 
 
+class FakeTarget extends Node3D:
+	var alive := true
+
+
+class FakeMissile extends Node3D:
+	var alive := true
+	var target: Node3D = null
+
+	func step(_dt: float, _terrain) -> bool:
+		return true
+
+
 func _initialize() -> void:
 	await process_frame
 	var sc = root.get_node("SCData")
@@ -21,10 +33,12 @@ func _initialize() -> void:
 		seen.append(f.rig.mode_name())
 		f.rig.cycle()
 		await process_frame
-	var expected := ["Cockpit", "No cockpit", "Free orbit", "Chase"]
+	var expected := ["Cockpit", "No cockpit", "Free orbit", "Target view"]
 	if seen != expected:
 		print("FAIL camera cycle: ", seen, " != ", expected)
 		failures += 1
+	f.rig.mode = 1   # back to the cockpit for the seat checks below
+	await process_frame
 	if f.cockpit_model == null or not f.cockpit_model.visible:
 		print("FAIL original cockpit missing in cockpit view")
 		failures += 1
@@ -129,6 +143,87 @@ func _initialize() -> void:
 	if alternate_shell.visible:
 		print("FAIL alternate cockpit shell visible in no-cockpit view")
 		failures += 1
+	# Original camera keys F7/F9/F10 (manual p. 51).
+	var CamRig = load("res://scripts/game/camera_rig.gd")
+	f.rig.go(CamRig.Mode.COCKPIT)
+	var foe := FakeTarget.new()
+	f.add_child(foe)
+	foe.global_position = f.player.global_position + Vector3(0, 0, -200)
+	f.player_lock = foe
+	f._target_camera()
+	await process_frame
+	if f.rig.mode != CamRig.Mode.TARGET or f.rig.target_view_flip:
+		print("FAIL F7 target view")
+		failures += 1
+	f._target_camera()
+	await process_frame
+	if not f.rig.target_view_flip:
+		print("FAIL F7 second press reverses the view")
+		failures += 1
+	f.player_lock = foe
+	f._victim_camera()
+	if f.rig.mode != CamRig.Mode.VICTIM:
+		print("FAIL F9 victim view")
+		failures += 1
+	f._victim_camera()
+	if f.rig.mode != CamRig.Mode.COCKPIT:
+		print("FAIL F9 toggles victim view off")
+		failures += 1
+	f._weapon_camera()
+	if f.rig.mode != CamRig.Mode.COCKPIT:
+		print("FAIL F10 without a weapon stays in cockpit")
+		failures += 1
+	var shot := FakeMissile.new()
+	f.add_child(shot)
+	f.missiles_in_flight.append(shot)
+	f._weapon_camera()
+	await process_frame
+	if f.rig.mode != CamRig.Mode.WEAPON:
+		print("FAIL F10 weapon view")
+		failures += 1
+	f._weapon_camera()
+	if f.rig.mode != CamRig.Mode.COCKPIT:
+		print("FAIL F10 toggles weapon view off")
+		failures += 1
+	f.player_lock = null
+	foe.queue_free()
+	f.missiles_in_flight.erase(shot)
+	shot.queue_free()
+	f.rig.go(CamRig.Mode.COCKPIT)
+
+	# Autoland cinematic: after the follow phase the runway-side camera pans
+	# to TRACK the jet (no long empty-runway stare) and punches in telephoto
+	# as it closes; stopping restores the base FOV.
+	var jet := FakeTarget.new()
+	root.add_child(jet)
+	var thr := Vector3.ZERO
+	var land_dir := Vector3(0, 0, 1)
+	jet.global_position = thr - land_dir * 3000.0 + Vector3(0, 250, 0)
+	var old_target = f.rig.target
+	f.rig.target = jet
+	var base_fov: float = f.rig.fov
+	f.rig.start_landing_anim(thr, land_dir, 0.0)
+	for i in range(14):
+		f.rig._landing_anim(0.5)
+		await process_frame
+	var to_jet: Vector3 = (jet.global_position - f.rig.camera.global_position).normalized()
+	if -f.rig.camera.global_transform.basis.z.dot(to_jet) < 0.85:
+		print("FAIL landing camera does not track the distant jet")
+		failures += 1
+	jet.global_position = thr - land_dir * 250.0 + Vector3(0, 40, 0)
+	for i in range(4):
+		f.rig._landing_anim(0.5)
+		await process_frame
+	if f.rig.camera.fov >= base_fov - 5.0:
+		print("FAIL landing telephoto punch-in: fov=", f.rig.camera.fov)
+		failures += 1
+	f.rig.stop_landing_anim()
+	if absf(f.rig.camera.fov - base_fov) > 0.01:
+		print("FAIL landing fov not restored: ", f.rig.camera.fov)
+		failures += 1
+	f.rig.target = old_target
+	jet.queue_free()
+
 	f.free()
 	await process_frame
 

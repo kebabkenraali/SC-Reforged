@@ -1,10 +1,15 @@
 ## Chase, cockpit and free-orbit cameras with smoothing.
 extends Node3D
 
-enum Mode { CHASE, COCKPIT, CLEAN, ORBIT }
-const NAMES := ["Chase", "Cockpit", "No cockpit", "Free orbit"]
+enum Mode { CHASE, COCKPIT, CLEAN, ORBIT, TARGET, VICTIM, WEAPON }
+const NAMES := ["Chase", "Cockpit", "No cockpit", "Free orbit", "Target view", "Victim camera", "Weapon camera"]
 
 var target: Node3D
+## Focus of the target/victim/weapon cameras: the locked target or the
+## launched weapon (set by the flight scene).
+var focus: Node3D = null
+## F7 pressed again: view from the target back at the player (manual p. 51).
+var target_view_flip := false
 var mode := Mode.CHASE
 var fov := 70.0
 var camera: Camera3D
@@ -97,6 +102,30 @@ func cycle() -> void:
 	_pit_mouse_press_active = false
 
 
+## Jump straight to one camera view (original F1-F10 keys) instead of cycling.
+## yaw_deg/pitch_deg preset the cockpit look direction (F3 left, F4 right,
+## F5 back), in degrees.
+func go(new_mode: int, yaw_deg := 0.0, pitch_deg := 0.0) -> void:
+	mode = new_mode as Mode
+	_flyby_t = -1.0
+	_jump_t = -1.0
+	_land_t = -1.0
+	_cine_t = -1.0
+	camera.fov = fov
+	_first = true
+	set_pit_aim(yaw_deg, pitch_deg)
+
+
+## Preset the cockpit look direction. PIT_AIM_MAX only limits mouse dragging;
+## presets may look further (the original F5 is the back view).
+func set_pit_aim(yaw_deg: float, pitch_deg := 0.0) -> void:
+	_pit_aim = Vector2(yaw_deg, pitch_deg)
+	_pit_aim_sm = _pit_aim
+	_pit_dragged = yaw_deg != 0.0 or pitch_deg != 0.0
+	_pit_mouse_press_active = false
+	_pit_mouse_move = Vector2.ZERO
+
+
 ## A cinematic flyby pass (about 3 s): the camera sweeps past the aircraft
 ## and returns to the previous view. Triggered when a waypoint is reached,
 ## cancelled by any camera cycle (as in the original's camera cuts).
@@ -166,7 +195,8 @@ func _jump(dt: float) -> void:
 
 
 ## Starts the autoland shot. The camera follows the aircraft for a few seconds,
-## then drifts to a fixed spot beside the runway and watches it land.
+## then drifts to a fixed spot beside the runway and pans to track it down
+## the runway (telephoto punch-in as it closes).
 func start_landing_anim(threshold: Vector3, direction: Vector3, ground_y: float) -> void:
 	_land_thr = threshold
 	_land_dir = direction.normalized()
@@ -180,6 +210,8 @@ func start_landing_anim(threshold: Vector3, direction: Vector3, ground_y: float)
 func stop_landing_anim() -> void:
 	_land_t = -1.0
 	_first = true
+	if camera != null:
+		camera.fov = fov
 
 
 func landing_anim_active() -> bool:
@@ -188,28 +220,58 @@ func landing_anim_active() -> bool:
 
 func _landing_anim(dt: float) -> void:
 	_land_t += dt / maxf(Engine.time_scale, 0.001)
-	var tx := target.global_transform
-	if _land_t < LAND_FOLLOW_S:
-		# Low, close chase on the aircraft while it turns onto finals.
-		var s := clampf(_land_t / LAND_FOLLOW_S, 0.0, 1.0)
-		var b := tx.basis.orthonormalized()
-		var pos: Vector3 = tx.origin + b * Vector3(lerpf(34.0, 58.0, s), lerpf(6.0, 12.0, s), lerpf(8.0, 34.0, s))
-		var look: Vector3 = tx.origin + b * Vector3(0.0, 1.0, -8.0)
-		_set_cam(Transform3D(Basis.looking_at(look - pos, Vector3.UP), pos))
+	if not is_instance_valid(target):
 		return
-	# The camera leaves the aircraft and settles beside the threshold.
-	var s := smoothstep(0.0, 1.0, clampf((_land_t - LAND_FOLLOW_S) / 2.5, 0.0, 1.0))
+	var tx := target.global_transform
 	var side: Vector3 = _land_dir.cross(Vector3.UP).normalized()
-	var fixed_pos: Vector3 = _land_thr - _land_dir * 220.0 + side * 170.0
-	fixed_pos.y = _land_ground_y + 22.0
-	var fixed_look: Vector3 = _land_thr + _land_dir * 320.0
-	fixed_look.y = _land_ground_y + 6.0
-	var b2 := tx.basis.orthonormalized()
-	var follow_pos: Vector3 = tx.origin + b2 * Vector3(58.0, 12.0, 34.0)
-	var follow_look: Vector3 = tx.origin + b2 * Vector3(0.0, 1.0, -8.0)
-	var pos2: Vector3 = follow_pos.lerp(fixed_pos, s)
-	var look2: Vector3 = follow_look.lerp(fixed_look, s)
-	_set_cam(Transform3D(Basis.looking_at(look2 - pos2, Vector3.UP), pos2))
+	var gy: float = _land_ground_y
+	# Along-track position of the aircraft relative to the threshold:
+	# negative on the approach, positive on the runway.
+	var along: float = (tx.origin - _land_thr).dot(_land_dir)
+	var look: Vector3 = tx.origin
+	if target.get("velocity") != null:
+		var lead: Vector3 = target.velocity * 0.25
+		look += lead.limit_length(25.0)
+	# A four-shot cinematic sequence driven by `along` (not by time), so it
+	# always shows the approach, the flare and the rollout in order:
+	#   A far follow -> B low hero shot from beside the threshold ->
+	#   C tight low short-final -> D trackside for the flare + roll-out.
+	var pos: Vector3
+	var cam_fov: float
+	if along < -3500.0:
+		var b := tx.basis.orthonormalized()
+		pos = tx.origin + b * Vector3(40.0, 8.0, 10.0)
+		look = tx.origin + b * Vector3(0.0, 1.0, -8.0)
+		cam_fov = fov
+	elif along < -1200.0:
+		var s := smoothstep(0.0, 1.0, inverse_lerp(-3500.0, -1200.0, along))
+		var b := tx.basis.orthonormalized()
+		var a_pos: Vector3 = tx.origin + b * Vector3(40.0, 8.0, 10.0)
+		var a_look: Vector3 = tx.origin + b * Vector3(0.0, 1.0, -8.0)
+		var b_pos: Vector3 = _land_thr - _land_dir * 1800.0 + side * 220.0
+		b_pos.y = gy + 35.0
+		pos = a_pos.lerp(b_pos, s)
+		look = a_look.lerp(look, s)
+		cam_fov = lerpf(fov, 45.0, s)
+	elif along < -120.0:
+		var s := smoothstep(0.0, 1.0, inverse_lerp(-1200.0, -120.0, along))
+		var b_pos: Vector3 = _land_thr - _land_dir * 1200.0 + side * 160.0
+		b_pos.y = gy + 22.0
+		var c_pos: Vector3 = _land_thr - _land_dir * 250.0 + side * 90.0
+		c_pos.y = gy + 8.0
+		pos = b_pos.lerp(c_pos, s)
+		cam_fov = lerpf(45.0, 34.0, s)
+	else:
+		var s := clampf(along / 1200.0, 0.0, 1.0)
+		var c_pos: Vector3 = _land_thr + _land_dir * 250.0 + side * 90.0
+		c_pos.y = gy + 8.0
+		var d_pos: Vector3 = _land_thr + _land_dir * 700.0 + side * 140.0
+		d_pos.y = gy + 12.0 + 24.0 * s
+		pos = c_pos.lerp(d_pos, s)
+		cam_fov = lerpf(34.0, 42.0, s)
+	_set_cam(Transform3D(Basis.looking_at(look - pos, Vector3.UP), pos))
+	if camera != null:
+		camera.fov = cam_fov
 
 
 ## Cinematic shot around another aircraft (the join-up with the MISN-1A
@@ -231,12 +293,24 @@ func cinematic_active() -> bool:
 	return _cine_t >= 0.0
 
 
-func _cinematic(dt: float) -> void:
+## Advances the cinematic clock from the PHYSICS step (fixed dt), not from
+## _process: the joinup end condition reads cinematic_active(), so a
+## wall-clock-driven timer made the player's joinup release frame differ
+## between otherwise identical runs (DET pair #5/#6, frame 1001).
+func advance_cinematic(dt: float) -> void:
+	if _cine_t < 0.0:
+		return
+	_cine_t += dt / maxf(Engine.time_scale, 0.001)
+	if _cine_t >= _cine_len:
+		_cine_t = -1.0
+		_first = true
+
+
+func _cinematic(_dt: float) -> void:
 	if _cine_focus == null or not is_instance_valid(_cine_focus) or not _cine_focus.alive:
 		_cine_t = -1.0
 		_first = true
 		return
-	_cine_t += dt / maxf(Engine.time_scale, 0.001)
 	var k: float = smoothstep(0.0, 1.0, clampf(_cine_t / _cine_len, 0.0, 1.0))
 	var tx := _cine_focus.global_transform
 	var b := tx.basis.orthonormalized()
@@ -249,9 +323,6 @@ func _cinematic(dt: float) -> void:
 	var pos: Vector3 = tx.origin + right * lerpf(-110.0, -55.0, k) + Vector3.UP * lerpf(20.0, 38.0, k) - fwd * lerpf(230.0, 130.0, k)
 	var look: Vector3 = tx.origin + right * 25.0 - fwd * 45.0
 	_set_cam(Transform3D(Basis.looking_at(look - pos, Vector3.UP), pos))
-	if _cine_t >= _cine_len:
-		_cine_t = -1.0
-		_first = true
 
 
 func mode_name() -> String:
@@ -301,7 +372,7 @@ func _is_looking_down() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		_pit_mouse_move += event.relative
-	if mode == Mode.ORBIT:
+	if mode == Mode.ORBIT or mode == Mode.VICTIM:
 		if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 			_orbit += Vector2(-event.relative.x, event.relative.y) * 0.005 * float(Settings.get_value("controls", "mouse_sensitivity"))
 			_orbit.y = clampf(_orbit.y, -1.4, 1.4)
@@ -375,7 +446,9 @@ func _process(dt: float) -> void:
 	match mode:
 		Mode.CHASE:
 			var b := tx.basis.orthonormalized()
-			var pos := tx.origin + b * Vector3(0.0, 4.5, 24.0)
+			# Slight right-rear quarter offset: dead-centre chase hides the
+			# vertical fin edge-on against the spine.
+			var pos := tx.origin + b * Vector3(3.5, 4.5, 24.0)
 			var look := tx.origin - b.z * 60.0
 			desired = Transform3D(Basis.looking_at(look - pos, b.y), pos)
 			var k := 1.0 if _first else 1.0 - exp(-dt * 6.0)
@@ -411,4 +484,29 @@ func _process(dt: float) -> void:
 			var dir := Vector3(sin(_orbit.x) * cos(_orbit.y), sin(_orbit.y), cos(_orbit.x) * cos(_orbit.y))
 			var pos := tx.origin + dir * _orbit_dist
 			_set_cam(Transform3D(Basis.looking_at(tx.origin - pos, Vector3.UP), pos))
+		Mode.TARGET:
+			# F7: keep player and target in view. First press looks at the target
+			# from the player's seat, the second reverses (target foreground).
+			var tgt: Node3D = focus if is_instance_valid(focus) else target
+			var eye_node: Node3D = tgt if target_view_flip else target
+			var look_node: Node3D = target if target_view_flip else tgt
+			var eye_t := eye_node.global_transform
+			var look := look_node.global_position
+			var pos := eye_t.origin + eye_t.basis * Vector3(0.0, 1.2, -2.0)
+			if look.distance_to(pos) < 0.5:
+				look = pos - eye_t.basis.z * 10.0
+			_set_cam(Transform3D(Basis.looking_at(look - pos, Vector3.UP), pos))
+		Mode.VICTIM:
+			# F9: close-up of the target being engaged, orbitable with the mouse.
+			var tgt: Node3D = focus if is_instance_valid(focus) else target
+			var tt := tgt.global_transform
+			var dir := Vector3(sin(_orbit.x) * cos(_orbit.y), sin(_orbit.y), cos(_orbit.x) * cos(_orbit.y))
+			var pos := tt.origin + dir * minf(_orbit_dist, 30.0)
+			_set_cam(Transform3D(Basis.looking_at(tt.origin - pos, Vector3.UP), pos))
+		Mode.WEAPON:
+			# F10: ride behind the last launched weapon, looking along it.
+			var wpn: Node3D = focus if is_instance_valid(focus) else target
+			var wt := wpn.global_transform
+			var pos := wt.origin + wt.basis * Vector3(0.0, 5.0, 16.0)
+			_set_cam(Transform3D(Basis.looking_at(wt.origin - pos, wt.basis.y), pos))
 	_first = false

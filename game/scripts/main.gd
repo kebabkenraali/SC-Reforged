@@ -48,6 +48,8 @@ var _vr_pressed := false
 var _vr_uv := Vector2(-1.0, -1.0)
 var _vr_slow_frames := 0        # watchdog: runtime not delivering frames
 var _campaign_flight_start_ms := 0  # per-flight watchdog for --campaign_auto
+var _saved_time_scale := 1.0        # time scale restored after a fast flight
+var _flight_time_scale := 0.0       # --flight_speed: extra speed only while flying
 var _base                       # base screen kept (hidden) while a campaign mission is flown
 var args := {}
 var _frames_left := -1
@@ -58,6 +60,11 @@ var _hl_max_frames := 0         # 0 = no frame limit
 var _hl_deadline_ms := 0
 var _hl_next_status_ms := 0
 var _hl_done := false
+var _shot_stage_dir := ""       # --shot_stages=DIR: capture every campaign room
+var _shot_last_state := ""      # last room state ("stage_flight" / "stage_screen")
+var _shot_due_ms := 0           # capture time after entering the room
+var _shot_count := 0
+var _shot_pending := false      # a capture is waiting for frame_post_draw
 
 
 func _ready() -> void:
@@ -91,6 +98,11 @@ func _ready() -> void:
 		# --ultrafast: alias for --speed=100 (100x simulation speed)
 		Engine.time_scale = 100.0
 		Engine.max_physics_steps_per_frame = 800
+	if args.has("shot_stages"):
+		# Unattended playthrough capture: one PNG per campaign room.
+		_shot_stage_dir = String(args.shot_stages)
+		DirAccess.make_dir_recursive_absolute(_shot_stage_dir)
+		print("SHOT STAGES: capturing every room into ", _shot_stage_dir)
 	var win := get_window()
 	if is_instance_valid(win):
 		win.theme = UiTheme.build()
@@ -113,7 +125,7 @@ func _ready() -> void:
 
 	if _headless:
 		_headless_setup()
-	elif args.has("shot"):
+	elif args.has("shot") or (args.has("shot_stages") and args.has("frames")):
 		_frames_left = int(args.get("frames", "90"))
 
 
@@ -337,24 +349,40 @@ func _disable_vr() -> void:
 	print("VR: runtime produced no frames — restored flat desktop mode")
 
 
-func _start() -> void:
-	match args.get("auto", ""):
+## SCCD-equivalent boot dispatch (see docs/re/SCCD_RE.md, docs/SCCD_INTEGRATION_SPEC.md).
+## Pure/testable: maps startup inputs to one action. No node side effects.
+static func resolve_boot_action(auto: String, tactical: bool, headless: bool) -> String:
+	match auto:
 		"flight":
+			return "flight"
+		"viewer":
+			return "viewer"
+		"campaign":
+			return "campaign_new"
+		"continue":
+			return "campaign_continue"
+		_:
+			if tactical:
+				return "campaign_new_tactical"
+			if not headless:
+				return "menu"
+			return "flight_default"
+
+
+func _start() -> void:
+	# Deterministic runs for oracle testing: --seed fixes the global RNG
+	# (spawn cooldowns, AI jitter) so repeated runs produce identical artifacts.
+	if args.has("seed"):
+		seed(int(args.get("seed")))
+	match resolve_boot_action(args.get("auto", ""), _tactical_start, _headless):
+		"flight", "flight_default":
 			start_flight(args.get("map", "CANYON"), args.get("plane", "OBJECTS/F-16DES.IFF"), args.get("mission", ""))
 		"viewer":
 			show_viewer()
-		"campaign":
-			start_campaign(true)
-		"continue":
-			start_campaign(false)
-		_:
-			if _tactical_start:
-				start_campaign(true)
-			elif not _headless:
-				show_menu()
-			else:
-				# Default to flight mode in headless
-				start_flight("CANYON", "OBJECTS/F-16DES.IFF", "")
+		"campaign_new", "campaign_new_tactical", "campaign_continue":
+			start_campaign(resolve_boot_action(args.get("auto", ""), _tactical_start, _headless) != "campaign_continue")
+		"menu", _:
+			show_menu()
 
 
 func _switch(node: Node) -> void:
@@ -384,6 +412,7 @@ func show_setup() -> void:
 
 
 func show_menu() -> void:
+	_restore_time_scale()
 	if _base != null:
 		_tactical_start = false
 	_drop_base()
@@ -446,7 +475,26 @@ func start_campaign(new_game: bool) -> void:
 		campaign.start_new(campaign.tactical)
 
 
+## --flight_speed=N: run only the flight at N times speed (base screens and
+## conversations keep --speed), e.g. --speed=2 --flight_speed=10.
+func _apply_flight_speed() -> void:
+	_flight_time_scale = float(args.get("flight_speed", "0"))
+	if _flight_time_scale <= 0.0:
+		return
+	_saved_time_scale = Engine.time_scale
+	Engine.time_scale = _flight_time_scale
+	Engine.max_physics_steps_per_frame = maxi(Engine.max_physics_steps_per_frame,
+		int(8 * ceil(_flight_time_scale)))
+
+
+func _restore_time_scale() -> void:
+	if _flight_time_scale > 0.0:
+		Engine.time_scale = _saved_time_scale
+		_flight_time_scale = 0.0
+
+
 func _fly_campaign_mission(file: String) -> void:
+	_apply_flight_speed()
 	_base.visible = false
 	_base.process_mode = Node.PROCESS_MODE_DISABLED
 	_set_vr(true)   # init OpenXR before the rig builds its XR nodes
@@ -461,11 +509,14 @@ func _fly_campaign_mission(file: String) -> void:
 	f.sbs_mode = sbs_mode
 	# Testing flags also apply to campaign flights (headless autopilot runs).
 	f.autopilot = args.has("autopilot")
+	f.ap_fire = args.has("ap_fire")
 	f.endless_ammo = args.has("endless_ammo") or args.has("infinite_ammo") or args.has("autopilot")
 	f.kill_enemies = args.has("kill_enemies")
 	f.no_enemies = args.has("no_enemies")
 	f.god_mode = args.has("god") or args.has("godmode") or args.has("invincible")
 	f.debug_log = args.has("log")
+	f.det_log = args.has("det")
+	f.det_all = args.has("det_all")
 	f.mission_result.connect(_campaign_flight_done.bind(f))
 	f.restart.connect(func(): f.queue_free(); _fly_campaign_mission(file))
 	add_child(f)
@@ -475,6 +526,7 @@ func _fly_campaign_mission(file: String) -> void:
 
 
 func _campaign_flight_done(success: bool, f: Node) -> void:
+	_restore_time_scale()
 	var report: Dictionary = f.campaign_report(success)
 	if vr_hud != null and is_instance_valid(vr_hud):
 		vr_hud.queue_free()
@@ -494,6 +546,7 @@ func _drop_base() -> void:
 
 
 func start_flight(area: String, plane: String, mission := "") -> void:
+	_apply_flight_speed()
 	_set_vr(true)   # init OpenXR before the rig builds its XR nodes
 	_refresh_cockpit_style()
 	var f = FlightScene.new()
@@ -503,7 +556,10 @@ func start_flight(area: String, plane: String, mission := "") -> void:
 	f.mission_file = mission
 	f.spawn_area = int(args.get("spawn_area", "-1"))
 	f.debug_log = args.has("log")
+	f.det_log = args.has("det")
+	f.det_all = args.has("det_all")
 	f.autopilot = args.has("autopilot")
+	f.ap_fire = args.has("ap_fire")
 	f.endless_ammo = args.has("infinite_ammo") or args.has("endless_ammo") or args.has("autopilot")
 	f.bomb_run = args.has("bomb_run")
 	f.kill_enemies = args.has("kill_enemies")
@@ -657,6 +713,10 @@ func _process(delta: float) -> void:
 		else:
 			_vr_slow_frames = 0
 		_vr_ui_pointer()
+	if args.has("campaign_auto"):
+		_campaign_window_tick()
+	if _shot_stage_dir != "" and not _shot_pending:
+		_shot_room_tick()
 	if _frames_left > 0:
 		_frames_left -= 1
 		if _frames_left == 0:
@@ -673,6 +733,94 @@ func _process(delta: float) -> void:
 							img.save_png(args.shot)
 							print("Screenshot saved: ", args.shot)
 			get_tree().quit()
+
+
+## Windowed counterpart of _headless_tick's campaign driver: same per-flight
+## watchdog (a mission the autopilot cannot finish must not block the run) and
+## the same clean exit once the campaign is over, so an unattended playthrough
+## with a real window terminates on its own.
+func _campaign_window_tick() -> void:
+	var now := Time.get_ticks_msec()
+	var f = _flight_scene()
+	if f != null and not f.has_meta("hl_started"):
+		f.set_meta("hl_started", true)
+		_campaign_flight_start_ms = now
+		print("CAMPAIGN: flight start stage=%d" % campaign.stage)
+	elif f == null:
+		if _campaign_flight_start_ms != 0:
+			print("CAMPAIGN: flight end stage=%d" % campaign.stage)
+		_campaign_flight_start_ms = 0
+	if f != null and not f.mission_over and _campaign_flight_start_ms > 0 \
+			and now - _campaign_flight_start_ms > 300000:
+		print("CAMPAIGN FLIGHT TIMEOUT stage=%d - forcing failed" % campaign.stage)
+		f.set_meta("hl_reported", true)
+		f.set_meta("hl_forced_ms", now)
+		get_tree().paused = false
+		f.mission_result.emit(false)
+	# Escape hatch: a forced result that did not free the flight within a
+	# minute means the run is stuck - stop it and keep the log for analysis.
+	if f != null and f.has_meta("hl_forced_ms") and now - int(f.get_meta("hl_forced_ms")) > 60000:
+		print("CAMPAIGN STUCK after forced result stage=%d mission_over=%s - quitting" % [
+			campaign.stage, str(f.mission_over)])
+		get_tree().quit(5)
+	if _campaign_complete():
+		print("CAMPAIGN COMPLETE stage=%d/%d game_over=%d shots=%d" % [
+			campaign.stage, campaign.gameflow().stages.size(), campaign.game_over, _shot_count])
+		get_tree().quit()
+
+
+## --shot_stages=DIR: one PNG per campaign room. A room is a flight scene, a
+## base/tactical/briefing screen (identified by its screen id) or a
+## conversation overlay on top of one. Captured 1 s after entry so the room
+## has drawn its content, and only one capture is in flight at a time.
+func _shot_room_tick() -> void:
+	var f = _flight_scene()
+	var flying: bool = f != null
+	var stage: int = campaign.stage if campaign != null else -1
+	var screen_id: int = campaign.screen if campaign != null else -1
+	var state := "%d_%d_%s%s" % [stage, screen_id, "flight" if flying else "screen",
+		"" if flying else _conversation_state()]
+	if state != _shot_last_state:
+		_shot_last_state = state
+		_shot_due_ms = Time.get_ticks_msec() + 1000
+		print("ROOM: %s" % state)
+		return
+	if _shot_due_ms == 0 or Time.get_ticks_msec() < _shot_due_ms:
+		return
+	_shot_due_ms = 0
+	_shot_count += 1
+	var label := "%03d_%s" % [_shot_count, state]
+	var path := _shot_stage_dir.path_join(label + ".png")
+	_shot_pending = true
+	await RenderingServer.frame_post_draw
+	var vp := get_viewport()
+	if vp != null:
+		var tex := vp.get_texture()
+		if tex != null:
+			var img := tex.get_image()
+			if img != null:
+				img.save_png(path)
+				print("SHOT: ", path)
+	_shot_pending = false
+
+
+## Overlay currently open on the base screen: conversation ("_conv<N>"),
+## briefing ("_briefing") or loadout ("_loadout"), else "".
+func _conversation_state() -> String:
+	if _base == null or not is_instance_valid(_base):
+		return ""
+	for n in _base.get_children():
+		var s = n.get_script()
+		if s == null:
+			continue
+		var path := String(s.resource_path)
+		if path.ends_with("conversation_player.gd"):
+			return "_conv%d" % int(n.get("conv_index"))
+		if path.ends_with("briefing_screen.gd"):
+			return "_briefing"
+		if path.ends_with("loadout_screen.gd"):
+			return "_loadout"
+	return ""
 
 
 ## Headless runs (--headless): no window and a dummy renderer, so the game runs
@@ -754,13 +902,18 @@ func _headless_tick() -> void:
 
 
 ## Last stage reached / game over / no more flights: the campaign is done.
+## Guards against the pre-flight state: right after launch the gameflow may not
+## be loaded yet (empty stages made "stage 0 >= -1" quit the run during the
+## intro cutscene).
 func _campaign_complete() -> bool:
 	if campaign == null or campaign.busy or _flight_scene() != null:
 		return false
 	if campaign.game_over != 0:
 		return true
 	var gf = campaign.gameflow()
-	return gf != null and campaign.stage >= gf.stages.size() - 1
+	if gf == null or gf.stages.size() < 2:
+		return false
+	return campaign.stage >= gf.stages.size() - 1
 
 
 func _flight_scene() -> Node:

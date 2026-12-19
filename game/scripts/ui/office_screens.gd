@@ -1,10 +1,14 @@
 ## The office screens of the base: the ledger (gameflow effect 19), the kill
-## board (13 and 1a) and the weapons catalog (17). Layout, fonts and rules
-## follow the original OPTTEST.EXE (see docs/GAMEFLOW_VM.md, "Ruudut"); all
-## art and fonts are read from the player's own install.
+## board (13), the kill-marks end-mission scene (1a base / 2d tactical) and
+## the weapons catalog (17). Layout, fonts and rules follow the original
+## OPTTEST.EXE (see docs/GAMEFLOW_VM.md, "Ruudut"); all art and fonts are
+## read from the player's own install.
 ##   ledger   scene 128 art (book shape 140, palette 18), LEDGFONT; page 1 the
 ##            money, page 2 the weapon stock; page turn = shape 41.
 ##   kills    whiteboard shape 123, palette 22, BOARDFNT; click anywhere.
+##   marks    end-mission backdrop (base shape 143 palette 20 / tactical
+##            shape 13 palette 1) + nose layer 141 + scoring marks (shape
+##            142): air row at (110,75), ground row at (110,95), 16px cells.
 ##   catalog  scene 30 art (shape 92, palette 13): five spreads of pages,
 ##            receipts 101 + record with digit shapes 155 / 156, CALCFONT on
 ##            the calculator (available / spent / balance).
@@ -131,6 +135,12 @@ func compose() -> Image:
 			_pal = Art.palette("opt", [22])
 			_layer(c, 123)
 			_draw_board(c)
+		"marks":
+			var tactical_marks: bool = campaign != null and bool(campaign.get("tactical"))
+			_pal = Art.palette("opt", [1] if tactical_marks else [20])
+			_layer(c, 13 if tactical_marks else 143)
+			_layer(c, 141)
+			_draw_marks(c)
 		"catalog":
 			_pal = Art.palette("opt", [13])
 			_layer(c, 92)
@@ -196,6 +206,48 @@ func _draw_board(c: Dictionary) -> void:
 		y += BOARD_ROW_STEP
 
 
+## Kill marks on the nose art (EndMissionScene): 16px grid from (110,75)
+## for air kills and (110,95) for ground kills; each cell shows the 1-, 5-
+## or 10-kill scoring sprite (shape 142 frames 1..3 air, 4..6 ground),
+## consumed greedily (10s first). The original animates the backdrop;
+## the port compose() is static (frame 0), marks placement is identical.
+func _draw_marks(c: Dictionary) -> void:
+	if campaign == null or campaign.pilots.is_empty():
+		return
+	var scoring: Array = Art.frames("opt", 142)
+	if scoring.is_empty():
+		return
+	var air_kills: int = int(campaign.pilots[0][0])
+	var ground_kills: int = int(campaign.pilots[0][1])
+	_draw_mark_row(c, scoring, air_kills, Vector2i(110, 75), 1)
+	_draw_mark_row(c, scoring, ground_kills, Vector2i(110, 95), 4)
+
+
+func _draw_mark_row(c: Dictionary, scoring: Array, kills: int, base_pos: Vector2i, seq_base: int) -> void:
+	var remaining := kills
+	var col := 0
+	var row := 0
+	while remaining > 0:
+		if col >= 8:
+			col = 0
+			row += 1
+		var seq_idx: int
+		var used: int
+		if remaining >= 10:
+			seq_idx = seq_base + 2
+			used = 10
+		elif remaining >= 5:
+			seq_idx = seq_base + 1
+			used = 5
+		else:
+			seq_idx = seq_base
+			used = 1
+		seq_idx = mini(seq_idx, scoring.size() - 1)
+		Art.blit(c, scoring[seq_idx], base_pos + Vector2i(col * 16, row * 16))
+		remaining -= used
+		col += 1
+
+
 func _draw_receipts(c: Dictionary) -> void:
 	for rec in _order.counts.size():
 		var n: int = _order.counts[rec]
@@ -234,7 +286,7 @@ func _return_label() -> String:
 ## receipt / none, rec, label}.
 func hit(p: Vector2) -> Dictionary:
 	match kind:
-		"kills":
+		"kills", "marks":
 			return {"what": "exit", "label": _return_label()}
 		"ledger":
 			if p.y < LEDGER_EXIT_H:

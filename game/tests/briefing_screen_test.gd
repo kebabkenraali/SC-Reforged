@@ -35,6 +35,8 @@ func _initialize() -> void:
 	_check("mission messages from MSGS", data.messages.size() > 0)
 	_check("NAV points carry world positions for the map",
 		data.nav.all(func(wp): return wp.has("pos")))
+	_check("contract shows cash context", int(data.get("cash", -999)) == int(campaign.cash))
+	_check("contract shows payment note", String(data.get("payment_note", "")) != "")
 
 	# UI flow: the route map is built from the same data and the buttons
 	# resolve the awaited result.

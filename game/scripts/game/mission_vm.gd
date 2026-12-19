@@ -20,6 +20,7 @@
 ##   08 n       label n                    0f k  global result byte = k
 ##   10 k ACC=k  11 n ACC=var n  12 n swap ACC<->var n  13 ACC=E
 ##   14 n       mission register n = ACC (n < 8; read by the engine)
+##   15 k       ACC = ACC * (k+1) / 32768 (fixed-point scale, handler 0x54c57)
 ##   20 k/21 n  ACC += k / var n           22 n  var n += n (sic)
 ##   23 n       var n += ACC               24 k/25 n  ACC -= k / var n
 ##   26 n       var n -= n (sic)           27 n  var n = var n - ACC
@@ -150,6 +151,10 @@ static func run(code: Array, key: int, host, stop_on_busy := false, program_id :
 			0x14:
 				if arg < 8 and host.has_method("vm_set_register"):
 					host.vm_set_register(arg, st.acc)
+			0x15:
+				# Handler 0x54c57: eax = ACC (sign-extended), edx = arg+1,
+				# eax *= edx, idiv 0x8000, store low word. Fixed-point scale.
+				st.acc = _i16(_i16(int(st.acc)) * (arg + 1) / 32768)
 			0x20: st.acc += arg
 			0x21: st.acc += host.vm_var(arg)
 			0x22: host.vm_set_var(arg, host.vm_var(arg) + arg)
@@ -222,6 +227,15 @@ static func run(code: Array, key: int, host, stop_on_busy := false, program_id :
 					host.vm_global(op, arg)
 			0xa0:
 				st.e = 0 if host.vm_wait(key, arg) else 1
+			0xa6:
+				# No action in the original interpreter (route data only);
+				# sc_mission.nav_plan reads a5/a6 SPOTs from route blocks.
+				pass
+			0x35, 0x38:
+				# Jump-table entry is the shared no-op exit (0xe5d), the same
+				# target as 0xa6: the original does nothing for these ops
+				# (they occur only in BASIC.IFF).
+				pass
 			_:
 				if op in ACTIONS:
 					if host.vm_owner_ready(key):

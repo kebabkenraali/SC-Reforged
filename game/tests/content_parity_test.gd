@@ -60,7 +60,8 @@ func _initialize() -> void:
 	_check("PROG 94/99 destroy part", vm_src.contains("host.vm_destroy(arg)") and fs_src.contains("func vm_destroy"))
 	_check("A9/BF fly to SPOT and B1/B2 formation",
 		vm_src.contains("SPOT_ACTIONS") and vm_src.contains("FORMATION_ACTIONS")
-		and fs_src.contains("0xa8, 0xaa, 0xb1:"))
+		and fs_src.contains("0xa8:") and fs_src.contains("0xaa:")
+		and fs_src.contains("0xb1:") and fs_src.contains("0xb2:"))
 	_check("B3-B5 prepare and C0/D0/BE engine calls",
 		vm_src.contains("host.vm_prepare_action") and fs_src.contains("func vm_prepare_action")
 		and fs_src.contains("op == 0xc0") and fs_src.contains("op == 0xbe"))

@@ -98,6 +98,30 @@ The project can be edited in the Godot editor: `Avaa_editori.bat`.
   referenced story scenes (intro MID1 plus MID2, MID3, MID5, MID12, MID14–17,
   MID20, MID34 and MID36), all 18 establishing shots, and transport scenes
   `trans0`–`trans8`. The scene player replays draw operations, animation
+
+## Kaupan päälliseksi oppitunnit (14.12.2026)
+
+Tässä on yhteenveto siirrettävistä oppimistuloksista, jotka on tallennettu C:\\AI_Projektit\\oppiminen.txt MASTER-istunnon yhteydessä:
+
+### Strike Commander Reforged -MISN-1C C-130 landing
+
+1. **Spawn classification root cause**: _spawn_part luokitteli C130DES GroundObjectksi (speed=0, on ground, ei wingman) vaikka FORM:JETP oli käytössä. Tämäesti a1-komennon (velocity==null check) ja esti a5-branchen päättymisen koskaan saavuttamassa flat<1500 -ehtoa.
+
+2. **FIX**: Spawn-ehto päivitetty: `airborne or wingman or (is_jet and _part_script_flies(i))`. Tämä mahdollistaa parkkijettien pysymään ground-objektina, jos niillä ei ole flight-tilauksia. Käsky perustuu SCMission.cpp:n profiili-AI-signaaliin (createAiPlane, on_ground = (part->speed==0)).
+
+3. **Goodness verification**: 3x MISN-1C ajolla exit=0 result=success (sim 1408/1156/1383 s, nav 3/3, 0 SCRIPT ERROR). Logiikka: MISN-1C_DEBUG op=a1 arg=9 → op=a5 arg=5 → A5DBG flat 66625 decreasing spd 83-96 → A2 land command SPOT 5 → TRANSPORT landed → success.
+
+### WC2 Globaalisten ristiriitojen auditointi
+
+4. **CampaignGlobals-struct**: WC2-re CampaignGlobals-structin globaalit operandi (KILLS, WINGMAN_KILLS, CAMPAIGN_SUCCESS, DAMAGE_LEVEL, SHIP_GONE, CAMPAIGN_COMPLETE) on vertailu remake GlobalIndexiin. Auditointi paljasti 6 ristiriitaa, jotka on dokumentoitu docs/WC2_RE_AUDIT.md.
+
+5. **Break-off logiikka**: DOS-todiste break-off logiikalle on erotteluton, ja se on tallennettu docs/BREAKOFF_EVIDENCE.md. Tavoitteena on löytää aggressio, objective state, escort state ja timeout tai todista ettei näy olevan olemassa.
+
+### Siirrettävä oppi oppiminen.txt-tiedostoon
+
+Kumpikin projekti on tallennettu oppiminen.txt-han C:\\AI_Projektit\\oppiminen.txt lisäosanolla (14.12.2026, istunto ses_d90af6ea8ffeAWSU6PCQZsU3g1). Oppi on faktaluokiteltu HAVAINTO/TULKINTA/HYPOTEESI -kategorioihin ja sisältää viitteet alkuperäisiin kysymyksiin ja todistuksiin.
+
+PÄIVITETTY: 14.12.2026 klo 08:02, MASTER-ikkuna päättyy 16:00 (+02:00).
   frames, palette changes, speech and available subtitles; artwork and audio
   are read from the player's own game. These timelines were captured by
   emulating `OPTTEST.EXE` with `tools/cutscenes`. Esc/Enter/Start skips.

@@ -57,6 +57,10 @@ var campaign_mode := false
 var campaign: Object = null          # Campaign instance (for loadout access)
 var spawn_area := -1          # testing: start airborne near this mission area
 var debug_log := false        # testing: print player and combat state every second
+var det_log := false          # testing: DET determinism trace (see tmp/determinism_design.md)
+var det_all := false          # testing: DET every frame instead of every 30 + state changes
+var _det_last_nav := -1
+var _det_last_hash := -1
 var autopilot := false        # testing: the player's aircraft attacks the nearest enemy itself
 var _script_autopilot_enabled := false
 var endless_ammo := false     # testing: missiles/countermeasures are never depleted
@@ -97,6 +101,9 @@ var _ap_departure_checked := false
 var _ap_departure_active := false
 var _ap_departure_target := Vector3.ZERO
 var _ap_pr_cmd := NAN             # last pitch-rate command (debug)
+## AI pilot may release weapons only with this explicit flag (--ap_fire).
+## The original autopilot flies the route; it does not fight or fire.
+var ap_fire := false
 
 var mission
 var ground_objects: Array = []
@@ -124,6 +131,10 @@ var mission_over := false
 var _t_start := 0.0
 var _sim_time := 0.0             # simulated seconds (physics time: follows --speed and the time warp)
 var _was_airborne := false
+var _td_valid := false           # first ground contact after being airborne (landing report)
+var _td_pos := Vector3.ZERO
+var _td_speed := 0.0
+var _td_sim := 0.0
 var _layer: CanvasLayer
 
 # Cockpit audio (the player's own aircraft is heard non-positionally)
@@ -142,6 +153,7 @@ var _escort_ids := {}            # part id -> true when something escorts it (al
 var _dormant := {}               # PART index -> true while waiting for activation
 var _scene_wait := {}            # PART index -> scene k: aircraft created when the player enters scene k
 var _scene_entered: Array = []
+var _scene_left := {}            # scene index -> true once the player left its area (instrumentation)
 var _chat_timer := 18.0           # cockpit radio chatter cadence
 var _scene_timer := 0.0
 var _pal: PackedColorArray
@@ -352,7 +364,7 @@ func _setup_mission(pal: PackedColorArray, smooth: bool) -> void:
 	_escort_ids.clear()
 	for i in mission.parts.size():
 		var p: Dictionary = mission.parts[i]
-		if p.side != start.side:
+		if _camp_of(p) != _camp_of(start):
 			continue
 		for s in p.slots:
 			if s >= 0 and s < mission.blocks.size():
@@ -361,6 +373,12 @@ func _setup_mission(pal: PackedColorArray, smooth: bool) -> void:
 	player = _spawn("OBJECTS/%s.IFF" % start.model, pal, smooth)
 	if player == null:
 		player = _spawn(plane_model, pal, smooth)
+	# The player is on the friendly side. It used to stay at the neutral
+	# default 0: is_hostile_to() then treated the player as non-hostile for
+	# every enemy (they never engaged), while _air_defences() used
+	# `player.team != 1` and let even own-side AA fire at the player
+	# (MISN-13B: ZSU-23 team=1 killed the player).
+	player.team = 1
 	player.god_mode = god_mode
 	# Manual p. 14: original "Realistic Flight" applies only to the F-16,
 	# reducing thrust 20% and increasing wing drag 20%. Our realistic mode
@@ -425,11 +443,17 @@ func _setup_mission(pal: PackedColorArray, smooth: bool) -> void:
 		for b in p.slots:
 			used[b] = true
 	for sc in mission.scenes:
-		for key in ["on_enter", "on_update"]:
+		# on_leave (@5) is run once on the leave transition in _update_scenes,
+		# not as a global block. A plain used-set exclusion regressed runs
+		# (tmp/onleave_fix/summary.csv) but those single runs are themselves
+		# unstable (MISN-7D also failed without any change), so the transition
+		# experiment with repeats decides it (tmp/leave_probe/).
+		for key in ["on_enter", "on_update", "on_leave"]:
 			for b in sc.get(key, []):
 				used[b] = true
-		# on_leave (@5) was historically also run as a global block; keep that
-		# runtime behaviour until its exact teardown semantics are verified.
+	# on_leave (@5) is run once on the leave transition in _update_scenes and
+	# is therefore excluded from the globals above. Its exact teardown
+	# semantics are still being verified (tmp/leave_probe/, leave-once repeat).
 	for b in mission.blocks.size():
 		if not used.has(b):
 			_global_blocks.append(b)
@@ -448,11 +472,11 @@ func _spawn_part(i: int, spawn_pos_override: Variant = null):
 	var is_jet := _is_aircraft(model_name)
 	# Aircraft with a speed (or brought in by the script) fly; parked ones have none.
 	var airborne: bool = is_jet and (part_pos.y - g > 60.0 or part.speed > 0 or _activating)
-	var wingman: bool = is_jet and part.leader == start.id and part.side == start.side
+	var wingman: bool = is_jet and part.leader == start.id and _camp_of(part) == _camp_of(start)
 	# Map side to team: 1 = player/ally, 2 = enemy. Escort targets (the
 	# transport an `a8` block sends its escorters after) are allies even
 	# when their own side byte matches the enemy's.
-	var team: int = 1 if (part.side == start.side or _escort_ids.has(part.id)) else 2
+	var team: int = 1 if (_camp_of(part) == _camp_of(start) or _escort_ids.has(part.id)) else 2
 	var node
 	if airborne or wingman:
 		var a = _spawn(model_name, _pal, _smooth)
@@ -499,21 +523,24 @@ func _spawn_part(i: int, spawn_pos_override: Variant = null):
 			allies.append(a)
 		node = a
 	else:
-		# Objects at the player's home (area 0 or absolute) are not targets.
-		var home_areas := [-1, 0]
-		var ground_team: int = 1 if part.side == start.side else 2
+		# Allegiance comes from PART+0x2D (camp): 1 = own side, 0xFF = enemy,
+		# 0 = neutral/other. REVERSED from STRIKE.EXE (0xB3043 copies it to the
+		# runtime element, 0x55E11 to the plane); the old port read byte +0x1C,
+		# which is NOT a friend/foe flag. See MISSION_PLAYABLE §28.
+		var ground_team: int = 1 if _camp_of(part) == _camp_of(start) else 2
 		node = _add_ground_object(part.model, part.destroyed, Vector3(part.pos.x, g, part.pos.z),
 			-deg_to_rad(part.heading), _pal, _smooth)
 		if node == null:
 			return null
 		node.team = ground_team
-		node.hostile = (team != 1) or not part.area in home_areas
-		if not part.area in home_areas and not part.model.begins_with("RWY"):
+		node.hostile = _camp_of(part) == 255
+		if _camp_of(part) == 255 and not part.model.begins_with("RWY"):
 			node.is_target = true
 			targets.append(node)
 	_part_nodes[i] = node
 	node.set_meta("part_model", part.model)   # original PART data of this aircraft/object
 	node.set_meta("part_side", part.side)
+	node.set_meta("part_camp", part.camp)     # the original's friend/foe byte (+0x2D)
 	node.set_meta("part_id", part.id)
 	var pilot_index: int = _campaign_pilot_index_for_part(i)
 	if pilot_index > 0:
@@ -527,11 +554,23 @@ func _spawn_part(i: int, spawn_pos_override: Variant = null):
 			node.crashed.connect(_on_ally_down)
 	if node.get("velocity") != null:
 		node.scripted = part.slots[1] >= 0
-	node.destroyed.connect(func(_n): _run_block(part.slots[2], part.id))
+	node.destroyed.connect(_on_part_slot_destroyed.bind(part))
 	if node.has_signal("crashed"):
-		node.crashed.connect(func(_n): _run_block(part.slots[2], part.id))
+		node.crashed.connect(_on_part_slot_destroyed.bind(part))
 	_run_block(part.slots[0], part.id)
+	# Spawn table for the DOS oracle comparison (KPI 5): time, side, model and
+	# position of every PART that enters the world.
+	if debug_log:
+		print("SPWN t=%.1f team=%d side=%d area=%d model=%s pos=(%.0f,%.0f,%.0f)" % [
+			_sim_time, team, part.side, part.area, part.model,
+			node.global_position.x, node.global_position.y, node.global_position.z])
 	return node
+
+
+## PART camp byte (1 = own side, 0xFF = enemy, 0 = other). Test fixtures
+## without the field fall back to 1 (own side).
+func _camp_of(p: Dictionary) -> int:
+	return int(p.get("camp", 1))
 
 
 ## Mission PART ids are local to one flight; map the friendly fighter lineup in
@@ -544,7 +583,7 @@ func _campaign_pilot_index_for_part(part_index: int) -> int:
 		return -1
 	var fighter_ids: Array[int] = []
 	for candidate in mission.parts:
-		if candidate.id == start.id or not (candidate.side == start.side or _escort_ids.has(candidate.id)):
+		if candidate.id == start.id or not (_camp_of(candidate) == _camp_of(start) or _escort_ids.has(candidate.id)):
 			continue
 		var model: String = String(candidate.model)
 		if _is_aircraft("OBJECTS/%s.IFF" % model) and not _is_transport_model(model):
@@ -605,14 +644,16 @@ const R_DEATH := [9, 23, 24, 25, 26, 27]
 
 var _radio_player: AudioStreamPlayer
 var _radio_queue: Array = []        # [{ actor, id, text, speaker }]
-var _radio_free_ms := 0             # real time when the channel is free again
-var _radio_cool := {}               # "actor:id" -> real time (ms) when allowed again
-var _radio_quiet_ms := 0            # last radio line (for the quiet-time chatter)
+var _radio_free_s := 0.0            # _sim_time when the channel is free again
+var _radio_cool := {}               # "actor:id" -> _sim_time (s) when allowed again
+var _radio_quiet_s := 0.0           # last radio line, sim time (for quiet-time chatter)
 var _radio_flags := {}              # one-shot calls already made (takeoff, landing)
 
 
 ## Queues radio message `id` of `actor`. Script lines (priority) go first;
 ## repeated situational calls are rate-limited per actor and line.
+## Scheduling uses _sim_time, not the wall clock: with a fixed --seed the
+## whole radio timeline must repeat exactly (oracle determinism, SC-P2-001).
 func radio_call(actor: String, id: int, cooldown := 25.0, priority := false) -> bool:
 	if actor == "" or actor == "NULL":
 		return false
@@ -620,11 +661,11 @@ func radio_call(actor: String, id: int, cooldown := 25.0, priority := false) -> 
 	var text: String = String(r.msgs.get(id, "")).strip_edges()
 	if text == "" or text == ".":
 		return false
-	var now := Time.get_ticks_msec()
+	var now := _sim_time
 	var key := "%s:%d" % [actor, id]
-	if _radio_cool.get(key, 0) > now:
+	if _radio_cool.get(key, 0.0) > now:
 		return false
-	_radio_cool[key] = now + int(cooldown * 1000.0)
+	_radio_cool[key] = now + cooldown
 	var item := {"actor": actor, "id": id, "text": text, "speaker": r.speaker, "prio": priority}
 	if priority:
 		# After earlier script lines (keeps their order), before chatter.
@@ -645,9 +686,10 @@ func _actor(n) -> String:
 	return String(n.get_meta("actor", "")) if n.has_meta("actor") else ""
 
 
-## Real-time pump: one line at a time, voice when the original has one.
+## Pump: one line at a time, voice when the original has one. Paced on
+## _sim_time so the line order and timing repeat with a fixed seed.
 func _radio_pump() -> void:
-	if _radio_queue.is_empty() or Time.get_ticks_msec() < _radio_free_ms:
+	if _radio_queue.is_empty() or _sim_time < _radio_free_s:
 		return
 	var it: Dictionary = _radio_queue.pop_front()
 	var dur: float = clampf(it.text.length() * 0.06, 2.0, 5.0)
@@ -666,8 +708,8 @@ func _radio_pump() -> void:
 		print("RADIO [%s #%d%s] %s: %s" % [it.actor, it.id, " voice %.1fs" % voice.get_length() if voice != null else "", it.speaker, it.text])
 	if hud != null:
 		hud.message("%s: %s" % [it.speaker, it.text], maxf(dur + 1.0, 3.5))
-	_radio_free_ms = Time.get_ticks_msec() + int(dur * 1000.0)
-	_radio_quiet_ms = Time.get_ticks_msec()
+	_radio_free_s = _sim_time + dur
+	_radio_quiet_s = _sim_time
 
 
 ## Wingman = first live allied aircraft with a radio profile.
@@ -684,7 +726,7 @@ func _base_actor() -> String:
 		return ""
 	var start = mission.player_part()
 	for p in mission.parts:
-		if p.side == start.side and p.id != start.id and p.id < mission.cast.size():
+		if _camp_of(p) == _camp_of(start) and p.id != start.id and p.id < mission.cast.size():
 			var r: Dictionary = SCData.radio(mission.cast[p.id])
 			if r.msgs.has(29) and r.msgs.has(30):
 				return mission.cast[p.id]
@@ -705,6 +747,21 @@ func _on_aircraft_damaged(a, amount: float, cause) -> void:
 		return
 	var who := _actor(a)
 	if a == player:
+		# Detail for triage: the cause node used to print as a generic Node3D,
+		# which made the killer unidentifiable (13B: dies at ~24 s, 0/4).
+		var cmodel = null
+		var cteam = null
+		var cpart := -1
+		if cause != null:
+			cmodel = cause.get("model_name")
+			if cmodel == null:
+				cmodel = cause.get("display_name")
+			if cmodel == null:
+				cmodel = cause.get_meta("part_model", "?")
+			cteam = cause.get("team")
+			cpart = cause.get_meta("part_id", -1)
+		print("DMG player amount=%.1f cause=%s model=%s part=%s team=%s hp=%.1f sim=%.1f" % [
+			amount, str(cause), str(cmodel), str(cpart), str(cteam), a.health, _sim_time])
 		radio_call(_wingman_actor(), 16, 30.0)               # watch your six
 	elif allies.has(a):
 		if cause == player:
@@ -731,7 +788,7 @@ func _radio_chatter() -> void:
 		_radio_flags["landing"] = true
 		radio_call(base, 30, 600.0, true)
 		return
-	if Time.get_ticks_msec() - _radio_quiet_ms < 60000:
+	if _sim_time - _radio_quiet_s < 60.0:
 		return
 	var wing := _wingman_actor()
 	if wing == "":
@@ -752,6 +809,15 @@ func _run_block(b: int, key := -1, stop_on_busy := false) -> void:
 		MissionVM.run(mission.block(b), key, self, stop_on_busy, b)
 
 
+## Destroys/crashes of a PART run its destroyed slot (2). The debug line prints
+## which part and block fired so a script failure can be traced to its source.
+func _on_part_slot_destroyed(_n, part: Dictionary) -> void:
+	if debug_log and part.slots[2] >= 0:
+		print("SLOT destroyed part_id=%d model=%s block=%d t=%.1f" % [
+			part.id, part.model, part.slots[2], _sim_time])
+	_run_block(part.slots[2], part.id)
+
+
 func _activate(id: int) -> void:
 	var i: int = mission.part_index(id)
 	if i >= 0 and _scene_wait.has(i):    # a script may bring a scene ship in early
@@ -764,6 +830,8 @@ func _activate(id: int) -> void:
 	var n = _spawn_part(i, _activation_spawn_position(i))
 	_activating = false
 	if debug_log:
+		if id == 0:
+			print("MISN-1C_DEBUG: C-130 (id=0) ACTIVATE: i=%d n=%s dormant_erased=true" % [i, n])
 		var pp: Dictionary = mission.parts[i]
 		# Where the node actually entered the world (the PART position can be a
 		# placeholder below the terrain, see _activation_spawn_position).
@@ -832,7 +900,16 @@ func _script_tick() -> void:
 			if part.slots[1] >= 0:
 				_run_block(part.slots[1], _player_key)
 		elif is_instance_valid(n) and n.alive and part.slots[1] >= 0:
+			if part.id == 0 and debug_log:
+				print("MISN-1C_DEBUG: C-130 (id=0) AI tick: slot=%d block=%d" % [part.slots[1], part.slots[1]])
 			_run_block(part.slots[1], part.id)
+	# The success flag can be the last event of a mission (e.g. an escorted
+	# transport landing in MISN-1C sets it after the final kill/waypoint).
+	# _check_mission is otherwise only called from kill/waypoint events, so
+	# poll it at every script tick too; it early-returns once complete, and
+	# the nav guard inside keeps it from finishing the route early.
+	if not mission_over:
+		_check_mission()
 
 
 func _node_for(id: int):
@@ -872,11 +949,15 @@ func vm_var(n: int) -> int:
 
 
 func vm_set_var(n: int, v: int) -> void:
+	if debug_log and vm_vars.get(n) != v:
+		print("VMSET var%d=%d sim=%.1f vars=%s" % [n, v, _sim_time, vm_vars])
 	vm_vars[n] = v
 
 
 func vm_set_register(n: int, v: int) -> void:
 	_vm_regs[n] = v
+	if debug_log and n == 0:
+		print("VMSET reg0=%d sim=%.1f vars=%s" % [v, _sim_time, vm_vars])
 	if n == 0:
 		if v == 1:
 			_script_success = true
@@ -1108,6 +1189,13 @@ func _script_autopilot() -> bool:
 				player.controls = Vector3(0.5, 0.0, 0.0)
 			return true
 		0xa2:
+			# P0.1 follow-up (@runtime): delay the A2 land lock until objectives
+			# are done. In direct flights the script issues A2 while ground
+			# targets are still alive; locking here skips _autopilot() forever
+			# because _process returns early at line 2147 when this returns
+			# true. Return false instead so _autopilot() can finish the work.
+			if targets_left() > 0 and not _script_success:
+				return false
 			if not player.on_ground:
 				autopilot = false
 				autopilot_waypoint = false
@@ -1119,9 +1207,10 @@ func _script_autopilot() -> bool:
 	return false
 
 
-## B3-B5 (sub_52DDB / sub_52C9C in STRIKE.EXE) resolve an expression-table
-## entry into a world-space target and arm the owner's action with it.
-## The table is mission-private, so store the resolved id/vector per owner.
+## B3-B5 prepare hook (kept for compatibility): the STRIKE.EXE action
+## handlers resolve their target directly - b3/b5 by part id through the
+## mission entity table (sub_56d61), b4 by SPOT index (sub_56fe0) - and
+## vm_action below acts on that resolution.
 func vm_prepare_action(key: int, op: int, arg: int, extra: int) -> void:
 	_vm_prepared[key] = {"op": op, "arg": arg, "extra": extra}
 	var target_id: int = extra if extra >= 0 else arg
@@ -1146,26 +1235,36 @@ func _player_route_index_for_spot(spot_id: int, start_index: int) -> int:
 
 
 ## Starts an action for the owner unless it is already the current one.
-## `extra` is the "09 x" argument that follows the instruction (not used yet).
-## Decoded actions: a1 take off, a2 land at SPOT, a3/a4/a5/ac fly to SPOT,
-## a7 attack, a8 escort, aa follow. a9, b1-b5 and bf are accepted but not
-## decoded yet (they finish at once).
+## `extra` is the "09 x" argument that follows the instruction.
+## Decoded actions (STRIKE.EXE dispatcher 0x56499, table 0x56a0e):
+## a1 take off, a2 land at SPOT, a3/a4/a5/a9/ac/bf/b4 fly to SPOT,
+## a7/b3/b5 attack the part with id=arg, a8 escort, aa follow (arg 0xff =
+## keep current leader), b1 formation link by part INDEX, b2 clear link.
+## Remaining OPEN: how a9/bf differ from a5, and op-level distinctions
+## inside the entity method (see docs/PROG_VM.md).
 func vm_action(key: int, op: int, arg: int, extra := -1) -> void:
 	if key == _player_key and _script_autopilot_enabled:
 		if op == 0xa2:
-			autopilot = false
-			autopilot_waypoint = false
-			autopilot_land = true
-		elif op in [0xa1, 0xa3, 0xa4, 0xa5, 0xa9, 0xac, 0xbf]:
+			# P0.1 follow-up: delay A2 land lock until objectives done.
+			# Setting autopilot_land=true here would skip _autopilot()
+			# entirely (autopilot=false). Only lock if targets done
+			# or script succeeded; _script_autopilot() re-checks each tick.
+			if targets_left() == 0 or _script_success:
+				autopilot = false
+				autopilot_waypoint = false
+				autopilot_land = true
+			# else: keep autopilot=true so _autopilot() can finish targets;
+			# _script_autopilot() will lock later when targets_left()==0.
+		elif op in [0xa1, 0xa3, 0xa4, 0xa5, 0xa9, 0xac, 0xbf, 0xb4]:
 			autopilot = true
 			autopilot_waypoint = false
 			autopilot_land = false
 	var cur = _actions.get(key)
 	if cur != null and cur.op == op and cur.arg == arg:
 		return
-	if key == 0 and op == 0xa2:
-		print("MISN-1C_DEBUG: C-130 (id=0) received A2 land command at SPOT %d" % arg)
-	if key == 0:
+	if key == 0 and debug_log:
+		if op == 0xa2:
+			print("MISN-1C_DEBUG: C-130 (id=0) received A2 land command at SPOT %d" % arg)
 		print("MISN-1C_DEBUG: C-130 (id=0) vm_action op=%02x arg=%d" % [op, arg])
 	if key == _player_key and op == 0xa2:
 		_ap_departure_checked = false
@@ -1178,8 +1277,9 @@ func vm_action(key: int, op: int, arg: int, extra := -1) -> void:
 	if a == null or a.get("velocity") == null:
 		return
 	if not op in [0xa1, 0xa2, 0xa3, 0xa4, 0xa5, 0xa9, 0xac, 0xbf,
-			0xa7, 0xa8, 0xaa, 0xb1, 0xb2]:
+			0xa7, 0xa8, 0xaa, 0xb1, 0xb2, 0xb3, 0xb4, 0xb5]:
 		return
+	var prev_leader = a.formation_leader
 	a.takeoff = false
 	a.attack_ids = []
 	a.route = []
@@ -1192,7 +1292,7 @@ func vm_action(key: int, op: int, arg: int, extra := -1) -> void:
 			var pi: int = mission.part_index(key)
 			if pi >= 0 and mission.parts[pi].leader == mission.player_id:
 				a.takeoff_after = player
-		0xa2, 0xa3, 0xa4, 0xa5, 0xa9, 0xac, 0xbf:
+		0xa2, 0xa3, 0xa4, 0xa5, 0xa9, 0xac, 0xbf, 0xb4:
 			var spot_id: int = arg
 			if spot_id < mission.spots.size():
 				a.route = [mission.spots[spot_id]]
@@ -1211,12 +1311,31 @@ func vm_action(key: int, op: int, arg: int, extra := -1) -> void:
 							to_spot = Vector3(-player.global_transform.basis.z.x, 0.0, -player.global_transform.basis.z.z)
 						_a2_landing_direction = to_spot.normalized()
 					a.land_at = Vector3(sp.x, terrain.height_at(sp.x, sp.z) if terrain else sp.y, sp.z)
-		0xa7:
+		0xa7, 0xb3, 0xb5:
+			# Attack the part with id=arg (original resolves the id through
+			# the mission entity table, sub_56d61, then pursues its position;
+			# an unresolvable id such as b5's 255 finishes at once).
 			a.attack_ids = [arg]
-		0xa8, 0xaa, 0xb1:
-			var lead = _node_for(arg)
-			if lead != null and lead.get("velocity") != null and lead != a:
-				a.formation_leader = lead
+		0xa8:
+			var lead8 = _node_for(arg)
+			if lead8 != null and lead8.get("velocity") != null and lead8 != a:
+				a.formation_leader = lead8
+		0xaa:
+			if arg == 0xff:
+				# Follow own leader (original reads the owner's leader byte).
+				a.formation_leader = prev_leader
+			else:
+				var leada = _node_for(arg)
+				if leada != null and leada.get("velocity") != null and leada != a:
+					a.formation_leader = leada
+		0xb1:
+			# Arg indexes the mission part array (original slot table at
+			# mission+0x24/0x26), it is NOT a part id.
+			var leadb = null
+			if arg >= 0 and arg < mission.parts.size():
+				leadb = _node_for(int(mission.parts[arg].id))
+			if leadb != null and leadb.get("velocity") != null and leadb != a:
+				a.formation_leader = leadb
 		0xb2:
 			a.formation_leader = null
 
@@ -1232,7 +1351,7 @@ func vm_action_done(key: int) -> bool:
 				return true
 			var g: float = terrain.height_at(a.global_position.x, a.global_position.z) if terrain else 0.0
 			return not a.on_ground and a.global_position.y - g > 200.0
-		0xa2, 0xa3, 0xa4, 0xa5, 0xa9, 0xac, 0xbf:
+		0xa2, 0xa3, 0xa4, 0xa5, 0xa9, 0xac, 0xbf, 0xb4:
 			var sid: int = act.arg
 			if a == null or sid >= mission.spots.size():
 				return true
@@ -1280,9 +1399,21 @@ func vm_action_done(key: int) -> bool:
 					return false
 				return false
 			return flat < 1500.0
-		0xa7:
+		0xa7, 0xb3, 0xb5:
 			return not vm_alive(act.arg)
-		0xa8, 0xaa, 0xb1, 0xb2:
+		0xaa:
+			if int(act.arg) == 0xff:
+				if a == null:
+					return true
+				var lead_now = a.get("formation_leader")
+				return lead_now == null or not is_instance_valid(lead_now) or not lead_now.alive
+			return not vm_alive(act.arg)
+		0xb1:
+			# Arg is a part-array index here (see vm_action).
+			if int(act.arg) < 0 or int(act.arg) >= mission.parts.size():
+				return true
+			return not vm_alive(int(mission.parts[int(act.arg)].id))
+		0xa8, 0xb2:
 			return not vm_alive(act.arg)
 	return true
 
@@ -1290,8 +1421,6 @@ func vm_action_done(key: int) -> bool:
 ## Scene "on enter" blocks run when the player first comes within the area.
 func _update_scenes() -> void:
 	for k in mission.scenes.size():
-		if _scene_entered[k]:
-			continue
 		var sc: Dictionary = mission.scenes[k]
 		var inside: bool = sc.area < 0
 		if not inside and sc.area < mission.areas.size():
@@ -1308,6 +1437,17 @@ func _update_scenes() -> void:
 				if Vector2(a.pos.x - w.global_position.x, a.pos.z - w.global_position.z).length() < reach:
 					inside = true
 					break
+		if _scene_entered[k]:
+			# on_leave (@5) runs once when the player leaves the area (the
+			# 2026-12-15 probe showed leave events do happen: 1C 4, 7D 6).
+			# The blocks are no longer collected as globals (see the used-set
+			# comment in _setup_mission).
+			if not inside and not _scene_left.has(k):
+				_scene_left[k] = true
+				print("SCENE_LEAVE k=%d area=%d sim=%.1f" % [k, sc.area, _sim_time])
+				for b in sc.get("on_leave", []):
+					_run_block(b, -3000 - k)
+			continue
 		if inside:
 			_scene_entered[k] = true
 			# The scene's own aircraft enter the world now.
@@ -1338,7 +1478,9 @@ func _update_nav() -> void:
 	# The original entered an AREA to complete a leg, but a 200 m/s fighter
 	# cannot turn inside a 1.5 km bubble; keep the 6 km arrival threshold that
 	# lets the autopilot complete the SAME SPOT sequence. Scene entry above
-	# uses the original AREA radius.
+	# applies the same 6 km floor (maxf(area.radius, 6000)). Whether the DOS
+	# original used the raw AREA radius is OPEN; measured port-side
+	# difference: docs/HEADLESS_AUDIT_2026-12-11.md (79/285 waypoints).
 	var reach := 6000.0
 	if wp.has("radius"):
 		reach = maxf(6000.0, float(wp.radius))
@@ -1380,7 +1522,10 @@ func _trigger_waypoint_approach() -> void:
 		_say("Waypoint approach: no active waypoint.", 2.0)
 		return
 	var nearest := _nearest_active_enemy()
-	if nearest < TRAVEL_SAFE_M:
+	# After the fast-travel hold expires, jump anyway: a mission whose targets
+	# cannot be killed must not block the campaign forever.
+	var forced: bool = _hold_until > 0.0 and _hold_nav == nav_index and _sim_time >= _hold_until
+	if nearest < TRAVEL_SAFE_M and not forced:
 		_say("Cannot reposition - enemies within %d km." % int(nearest / 1000.0), 2.5)
 		return
 	var target_name: String = waypoints[nav_index].name
@@ -1467,7 +1612,7 @@ func _place_friendlies_at_approach() -> void:
 		if pi >= mission.parts.size():
 			continue
 		var part: Dictionary = mission.parts[pi]
-		var friendly: bool = part.side == start.side or _escort_ids.has(part.id)
+		var friendly: bool = _camp_of(part) == _camp_of(start) or _escort_ids.has(part.id)
 		if not friendly or not _is_aircraft("OBJECTS/%s.IFF" % part.model):
 			continue
 		var k: int = _scene_wait.size()
@@ -1651,6 +1796,11 @@ func _rearm_player() -> void:
 		if Settings.is_arcade():
 			for k in player.missiles:
 				player.missiles[k] += 2
+		# Test flights (endless ammo): carry every weapon type so each
+		# weapon path can be verified in one playthrough.
+		if endless_ammo:
+			for k in Weapons.MISSILES:
+				player.missiles[k] = maxi(int(player.missiles.get(k, 0)), 8)
 		_loadout = player.missiles.duplicate()
 
 
@@ -1818,12 +1968,97 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("camera_cycle"):
 		rig.cycle()
+	elif event.is_action_pressed("view_cockpit"):
+		if rig.mode == CameraRig.Mode.COCKPIT:
+			# Manual p. 51: F1 in cockpit view zooms the HUD in and out.
+			if hud != null:
+				hud.zoom = 1.0 if hud.zoom > 1.0 else 1.5
+				_say("HUD zoom %d%%" % int(hud.zoom * 100.0), 1.5)
+			rig.set_pit_aim(0.0, 0.0)
+		else:
+			rig.go(CameraRig.Mode.COCKPIT)
+	elif event.is_action_pressed("view_chase"):
+		rig.go(CameraRig.Mode.CHASE)
+	elif event.is_action_pressed("view_left"):
+		rig.go(CameraRig.Mode.COCKPIT, -60.0)
+	elif event.is_action_pressed("view_right"):
+		rig.go(CameraRig.Mode.COCKPIT, 60.0)
+	elif event.is_action_pressed("view_back"):
+		rig.go(CameraRig.Mode.COCKPIT, 180.0)
+	elif event.is_action_pressed("view_external"):
+		rig.go(CameraRig.Mode.ORBIT)
+	elif event.is_action_pressed("view_target"):
+		_target_camera()
+	elif event.is_action_pressed("view_gun"):
+		# Gun camera keeps the HUD readable, like the original; the remake's
+		# no-cockpit view is the closest equivalent.
+		rig.go(CameraRig.Mode.CLEAN)
+	elif event.is_action_pressed("view_victim"):
+		_victim_camera()
+	elif event.is_action_pressed("view_weapon"):
+		_weapon_camera()
+	elif event.is_action_pressed("toggle_airspeed"):
+		if hud != null:
+			hud.airspeed_true = not hud.airspeed_true
 	elif event.is_action_pressed("missile") and player.alive:
 		_player_release()
 	elif event.is_action_pressed("weapon_select"):
 		_cycle_weapon_mode()
 	elif event.is_action_pressed("countermeasure") and player.alive:
 		_drop_countermeasure(player)
+
+
+## Locked target for the cameras: radar lock first, then a ground lock.
+func _camera_focus() -> Node3D:
+	for n in [player_lock, ground_lock]:
+		if n != null and is_instance_valid(n) and n.get("alive") != false:
+			return n
+	return null
+
+
+## F7: player/target camera; pressing again reverses the view (manual p. 51).
+func _target_camera() -> void:
+	var tgt := _camera_focus()
+	if tgt == null and rig.mode != CameraRig.Mode.TARGET:
+		_say("Target tracking OFF", 1.5)
+		return
+	if rig.mode == CameraRig.Mode.TARGET:
+		rig.target_view_flip = not rig.target_view_flip
+	else:
+		rig.focus = tgt
+		rig.target_view_flip = false
+		rig.go(CameraRig.Mode.TARGET)
+	_say("Target view: %s" % ("from target" if rig.target_view_flip else "at target"), 1.5)
+
+
+## F9: victim camera toggles a close-up of the engaged target (manual p. 51).
+func _victim_camera() -> void:
+	if rig.mode == CameraRig.Mode.VICTIM:
+		rig.go(CameraRig.Mode.COCKPIT)
+		_say("Victim View OFF", 1.5)
+		return
+	var tgt := _camera_focus()
+	if tgt == null:
+		_say("Victim Camera: no target", 2.0)
+		return
+	rig.focus = tgt
+	rig.go(CameraRig.Mode.VICTIM)
+	_say("Victim View ON", 1.5)
+
+
+## F10: weapon camera follows the last launched weapon (manual p. 51).
+func _weapon_camera() -> void:
+	if rig.mode == CameraRig.Mode.WEAPON:
+		rig.go(CameraRig.Mode.COCKPIT)
+		_say("Weapon Camera OFF", 1.5)
+		return
+	var live: Array = missiles_in_flight.filter(func(m): return is_instance_valid(m))
+	if live.is_empty():
+		_say("Weapon Camera: no weapon in flight", 2.0)
+		return
+	rig.focus = live.back()
+	rig.go(CameraRig.Mode.WEAPON)
+	_say("Weapon Camera ON", 1.5)
 
 
 ## Bullet impacts, rate limited so a burst is not a wall of noise.
@@ -1947,14 +2182,79 @@ func _update_joinup(dt: float) -> void:
 			hud.visible = true
 
 
+## DET trace helper: order-independent hash of the VM variables (sorted
+## keys), so a VM divergence shows as a vars_hash change, not dictionary order.
+func _det_hash() -> int:
+	var keys: Array = vm_vars.keys()
+	keys.sort()
+	var h: int = 17
+	for k in keys:
+		h = (h * 31 + int(k) * 131 + int(vm_vars[k])) & 0x7fffffff
+	return h
+
+
+## DET environment hash: quantised pos/vel/hp/alive of every enemy aircraft,
+## so a divergence in the AI or any other body shows before the player feels it.
+func _det_env_hash() -> int:
+	var h: int = 7
+	for e in enemies:
+		if not is_instance_valid(e):
+			continue
+		var p: Vector3 = e.global_position
+		var v: Vector3 = e.velocity
+		h = (h * 31 + int(round(p.x * 100.0))) & 0x7fffffff
+		h = (h * 31 + int(round(p.y * 100.0))) & 0x7fffffff
+		h = (h * 31 + int(round(p.z * 100.0))) & 0x7fffffff
+		h = (h * 31 + int(round(v.x * 100.0))) & 0x7fffffff
+		h = (h * 31 + int(round(v.y * 100.0))) & 0x7fffffff
+		h = (h * 31 + int(round(v.z * 100.0))) & 0x7fffffff
+		h = (h * 31 + int(round(e.health * 10.0))) & 0x7fffffff
+		h = (h * 31 + (1 if e.alive else 0)) & 0x7fffffff
+	return h
+
+
 func _physics_process(dt: float) -> void:
 	_sim_time += dt
+	if det_log and player != null:
+		# Determinism trace: every frame with --det_all, else every 30 frames
+		# and on every nav/VM state change, so two fixed-seed runs can be
+		# diffed to the FIRST diverging field.
+		var vh: int = _det_hash()
+		if det_all or Engine.get_physics_frames() % 30 == 0 or nav_index != _det_last_nav or vh != _det_last_hash:
+			_det_last_nav = nav_index
+			_det_last_hash = vh
+			var dp: Vector3 = player.global_position
+			var dv: Vector3 = player.velocity
+			var dc: Vector3 = player.controls
+			var dr: Vector3 = player.global_transform.basis.get_euler() * (180.0 / PI)
+			var ap_tok: String = _ap_debug.get_slice(" ", 0) if _ap_debug != "" else "-"
+			var pl_op: int = int(_actions.get(_player_key, {}).get("op", -1))
+			var cin: int = 1 if rig != null and rig.cinematic_active() else 0
+			print("DET frame=%d sim=%.9f pos=(%.9f,%.9f,%.9f) vel=(%.9f,%.9f,%.9f) rot=(%.6f,%.6f,%.6f) aoa=%.9f gf=%.6f nav=%d ap=%s ctl=(%.9f,%.9f,%.9f) thr=%.2f ab=%d hp=%.0f envh=%d vars_hash=%d behind=%d jt=%.6f op=%02x vdone=%d cin=%d" % [
+				Engine.get_physics_frames(), _sim_time, dp.x, dp.y, dp.z, dv.x, dv.y, dv.z,
+				dr.x, dr.y, dr.z, player.aoa, player.g_force, nav_index, ap_tok,
+				dc.x, dc.y, dc.z, player.throttle, 1 if player.afterburner else 0, player.health,
+				_det_env_hash(), vh, player._towards_behind_dir, float(_joinup.get("t", 0.0)),
+				pl_op, 1 if vm_action_done(_player_key) else 0, cin])
 	if auto_land_test and _land_anim.is_empty() and player != null and player.alive and not player.on_ground:
 		auto_land_test = false
 		start_auto_land()
 	if not _land_anim.is_empty():
 		_update_auto_land(dt)
+	# Cinematic landing camera for the A2 controller path too (the spline
+	# autoland starts it itself): run from the final phase until touchdown.
+	if rig != null and player != null:
+		if autopilot_land and not player.on_ground and not mission_over and not rig.landing_anim_active() and home_runway != null:
+			var fr_cam := _runway_frame()
+			if not fr_cam.is_empty():
+				rig.start_landing_anim(fr_cam.threshold, fr_cam.dir, _ground(fr_cam.threshold))
+		elif rig.landing_anim_active() and (player.on_ground or mission_over):
+			rig.stop_landing_anim()
 	if not _joinup.is_empty():
+		# The cinematic clock must advance on the same fixed step as the
+		# joinup timer (it decides the joinup end frame - see camera_rig.gd).
+		if rig != null:
+			rig.advance_cinematic(dt)
 		_update_joinup(dt)
 	_update_cockpit_audio(dt)
 	_player_input(dt)
@@ -1963,8 +2263,16 @@ func _physics_process(dt: float) -> void:
 		var agl: float = player.global_position.y - (terrain.height_at(player.global_position.x, player.global_position.z) if terrain else 0.0)
 		if not player.on_ground and agl > 100.0:
 			_was_airborne = true
-		elif player.on_ground and _was_airborne and player.speed() < 15.0:
-			_end_mission("landed")
+		elif player.on_ground and _was_airborne:
+			# First ground contact after being airborne: the touchdown point
+			# and speed the roll-out decomposition needs (LAND_REPORT).
+			if not _td_valid:
+				_td_valid = true
+				_td_pos = player.global_position
+				_td_speed = player.speed()
+				_td_sim = _sim_time
+			if player.speed() < 15.0:
+				_end_mission("landed")
 	if mission != null:
 		_scene_timer -= dt
 		if _scene_timer <= 0.0:
@@ -1987,9 +2295,20 @@ func _physics_process(dt: float) -> void:
 	if kill_enemies:
 		# Cheat for route / landing tests: credited to the player so the
 		# mission script and the debrief see ordinary kills.
+		# P0.6: never kill escorted transports/allies. A parked ally transport
+		# in a hostile area lands in `targets` via the ground branch
+		# (is_target=true); killing it fires its destroyed slot and fails
+		# escort missions (MISN-1C C-130: var0/reg7 -> script failed).
 		for t in targets:
-			if is_instance_valid(t) and t.alive and t.has_method("damage"):
-				t.damage(t.health + 1.0, player)
+			if not is_instance_valid(t) or not t.alive or not t.has_method("damage"):
+				continue
+			if _escort_ids.has(t.get_meta("part_id", -1)):
+				continue
+			if _is_transport_model(str(t.get_meta("part_model", ""))):
+				continue
+			if int(t.get("team")) == 1:
+				continue
+			t.damage(t.health + 1.0, player)
 	_update_lock()
 	_enemy_ai()
 	_air_defences(dt)
@@ -2037,8 +2356,8 @@ func _physics_process(dt: float) -> void:
 				print("LOG audio engine=%s pitch=%.2f vol=%.0fdB ab=%.0fdB warning=%s lock=%s 3d_players=%d" % [_snd.engine.playing,
 					_snd.engine.pitch_scale, _snd.engine.volume_db, _snd.afterburner.volume_db, _snd.warning.playing,
 					_snd.lock.playing, get_tree().root.find_children("*", "AudioStreamPlayer3D", true, false).size()])
-			print("LOG mode=%s glock=%s targets=%d bombs=%d stores=%s %s" % [weapon_mode, ground_lock.display_name if ground_lock else "-",
-				targets_left(), bombs_in_flight.size(), player.missiles, _ap_debug + " ".join(bombs_in_flight.map(func(b): return "b%s v%s" % [b.global_position.round(), b.velocity.round()]))])
+			print("LOG mode=%s glock=%s targets=%d bombs=%d stores=%s %s%s" % [weapon_mode, ground_lock.display_name if ground_lock else "-",
+				targets_left(), bombs_in_flight.size(), player.missiles, _ap_debug + " ".join(bombs_in_flight.map(func(b): return "b%s v%s" % [b.global_position.round(), b.velocity.round()])), _lock_debug()])
 			print("LOG agl=%.0f spd=%.0f hp=%.0f alive=%s enemies_alive=%d nearest=%.0f missiles=%d bullets=%d" % [
 				player.global_position.y - g, player.speed(), player.health, player.alive,
 				enemies.filter(func(e): return e.alive).size(), nearest, missiles_in_flight.size(), _bullets.size()], info)
@@ -2097,15 +2416,20 @@ func _player_input(dt: float) -> void:
 		or OS.get_cmdline_args().has("--approachjump") \
 		or OS.get_cmdline_user_args().has("--approachjump")
 	if auto_approach:
+		# Do not jump ahead while scenario targets are still alive: the jump
+		# would leave them behind and the mission ends "incomplete" even
+		# though every waypoint was reached.
 		if not approach_jump and not player.on_ground and player.alive \
 				and nav_index != _approach_done_nav \
 				and nav_index < waypoints.size() and player.speed() > 60.0 \
+				and _jump_allowed() \
 				and player.global_position.y - (terrain.height_at(player.global_position.x, player.global_position.z) if terrain else 0.0) > 120.0:
 			_trigger_waypoint_approach()
 
-	# F8: hand the aircraft to the AI pilot (it flies, dogfights, shoots guns and
-	# launches missiles, then hands over to the landing autopilot). Toggling it
-	# off returns control to the player.
+	# F8: hand the aircraft to the AI pilot (it flies and evades; it releases
+	# weapons only with --ap_fire, because the original autopilot does not
+	# fight - then it hands over to the landing autopilot). Toggling it off
+	# returns control to the player.
 	if Input.is_action_just_pressed("autopilot_combat"):
 		autopilot = not autopilot
 		_script_autopilot_enabled = autopilot
@@ -2219,7 +2543,9 @@ func _terrain_pullup() -> void:
 
 
 func _autopilot() -> void:
-	# Route complete and no live objectives (or the script called the mission done):
+	# Reset the branch token each frame so a stale token from an earlier frame
+	# cannot be mistaken for evidence of which branch ran now.
+	_ap_debug = ""	# Route complete and no live objectives (or the script called the mission done):
 	# hand over to the landing autopilot - the original lands at the base.
 	# Checked FIRST: once the goal is met the autopilot must not drift into
 	# the ground-attack loop (it never hands over from there).
@@ -2229,12 +2555,17 @@ func _autopilot() -> void:
 			remaining += 1
 	var player_action: Dictionary = _actions.get(_player_key, {})
 	var player_action_op: int = int(player_action.get("op", -1))
-	var player_route_action_active: bool = player_action_op in [0xa3, 0xa4, 0xa5, 0xa9, 0xac, 0xbf]
+	var player_route_action_active: bool = player_action_op in [0xa3, 0xa4, 0xa5, 0xa9, 0xac, 0xbf, 0xb4]
 	var player_route_action_pending: bool = player_route_action_active and not vm_action_done(_player_key)
 	var ground_target = _ap_gtgt if is_instance_valid(_ap_gtgt) and _ap_gtgt.alive else _nearest_live_ground_target()
 	# _update_nav advances past the last waypoint only after it is reached.
+	# P0.1 follow-up: airborne enemies dying must not hand over to landing
+	# while mission ground targets are still alive (direct MISN-1C flights
+	# landed "incomplete" with 0 ground kills because remaining hit 0
+	# first). Land only when the script succeeded, or when both the air
+	# enemies and every target are gone.
 	if waypoints.size() > 0 and nav_index >= waypoints.size() and not player_route_action_active \
-			and (remaining == 0 or _script_success):
+			and (_script_success or (remaining == 0 and targets_left() == 0)):
 		autopilot = false
 		autopilot_land = true
 		# The original's last leg can end well off the runway axis (MISN-1A
@@ -2248,6 +2579,11 @@ func _autopilot() -> void:
 		return
 	if _terrain_pullup_needed():
 		_terrain_pullup()
+		return
+	# Incoming missile: defend first. Continuing the attack through a missile
+	# shot was the last killer in the 6D chase (F-16GRAY 2x70 while turning).
+	if not player.incoming.is_empty() and player.alive:
+		_autopilot_evade()
 		return
 	if player_route_action_active:
 		if not player_route_action_pending:
@@ -2277,6 +2613,13 @@ func _autopilot() -> void:
 	for e in enemies:
 		if not e.alive:
 			continue
+		# P0.1 follow-up: only airborne enemies block the ground attack.
+		# Standby/parked jets sit in `enemies` from spawn, so without this
+		# skip _autopilot_ground() is never reached in direct flights
+		# (agm_fix2: 361 air-target ticks, 0 ground ticks, ground kills 0).
+		# Parked jets are still destroyed via _nearest_live_ground_target().
+		if e.get("on_ground") == true or e.get("standby") == true:
+			continue
 		var score: float = e.global_position.distance_to(player.global_position)
 		if _threatens_escort(e):
 			score -= 15000.0
@@ -2284,6 +2627,8 @@ func _autopilot() -> void:
 			best_score = score
 			best = e
 	if best == null:
+		_ap_fight_t0 = -1.0
+		_ap_fight_start_dist = 0.0
 		# Nothing in the air: ground targets if any, otherwise fly the route
 		# (scene ships only appear when the route reaches their area).
 		if ground_target != null and nav_index < waypoints.size() \
@@ -2322,6 +2667,62 @@ func _autopilot() -> void:
 	var stores := _air_stores()
 	_ap_debug = "air tgt=%s dist=%.0f tgt_y=%.0f stores=%d nav=%d/%d left=%d" % [best.display_name, dist, best.global_position.y, stores, nav_index, waypoints.size(), remaining]
 	var defend: bool = _threatens_escort(best)
+	# Break off a turning fight that cannot be won: with no air-to-air stores
+	# left and the bandit still outside the cannon's reach after two minutes,
+	# the old AI circled at the bank limit until the mission timeout (campaign
+	# MID1 run: 6000 s and no decision). Prefer ground work, then the route,
+	# then landing.
+	if _ap_fight_t0 < 0.0:
+		_ap_fight_t0 = _sim_time
+		_ap_fight_start_dist = dist
+	# A chase with missiles still aboard can be just as unwinnable as one
+	# without: a turning bandit outside every launch envelope keeps the
+	# aircraft circling at the combat bank limit (MID1 stage 4: nav 1/2,
+	# pitch +/-80 deg for >4000 sim seconds, no decision). Break off when
+	# two minutes pass without 3 km of closure, not only when stores run out.
+	# A genuine intercept from 30 km that closes inside two minutes is kept.
+	var no_progress: bool = dist > _ap_fight_start_dist - 3000.0
+	if dist > 2500.0 and not defend and _sim_time - _ap_fight_t0 > 120.0 \
+			and (stores == 0 or no_progress):
+		_ap_fight_t0 = -1.0
+		_ap_fight_start_dist = 0.0
+		if ground_target != null:
+			_autopilot_ground()
+			return
+		if nav_index < waypoints.size():
+			_autopilot_waypoint()
+			return
+		autopilot = false
+		autopilot_land = true
+		_say("Breaking off - no weapons left." if stores == 0 else "Breaking off - no progress.", 3.0)
+		return
+	# Close turning fight without a single lock: the bandit out-turns the
+	# aircraft (6D A-10: pitch +/-80 deg, aspect ~100, no lock, until its gun
+	# killed us at 8% hull). Extend for 20 s instead of circling, then come
+	# back from a better aspect. 90 s keeps a normal dogfight with locks.
+	if not defend and dist <= 2500.0 and player_lock != best \
+			and _sim_time - _ap_fight_t0 > 90.0 and _sim_time > _ap_extend_until:
+		_ap_extend_until = _sim_time + 20.0
+		_ap_fight_t0 = _sim_time
+		_say("Extending - no lock.", 2.0)
+	# P0.1 follow-up: a far-off bandit must not keep the aircraft on the
+	# route past its ground objectives for the whole sortie (direct
+	# MISN-1C flights never entered _autopilot_ground(): every tick had
+	# a live enemy somewhere). Attack the ground target instead when it
+	# is inside approach range; escort defence above still wins.
+	if dist > GROUND_ATTACK_APPROACH_DISTANCE and not defend and ground_target != null \
+			and ground_target.global_position.distance_to(player.global_position) <= GROUND_ATTACK_APPROACH_DISTANCE:
+		_autopilot_ground()
+		return
+	# P0.1 (p01_instrumented.out): route finished + ground-suitable target
+	# alive + stores left + not defending the escort -> finish the ground
+	# work. A bandit inside 12 km otherwise reclaims every tick below and
+	# _autopilot_ground() never runs (agm dist= 0x, ground kills 0).
+	if waypoints.size() > 0 and nav_index >= waypoints.size() and not defend and ground_target != null \
+			and (ground_objects.has(ground_target) or ground_target.get("on_ground") == true or ground_target.get("standby") == true) \
+			and (player.missiles.get("AGM-65D", 0) > 0 or not next_bomb_spec().is_empty()):
+		_autopilot_ground()
+		return
 	if ((dist > 12000.0 and not defend) or (stores == 0 and dist > 2500.0)) and nav_index < waypoints.size():
 		var wp: Vector3 = waypoints[nav_index].pos
 		var cruise := maxf(wp.y, terrain.height_at(wp.x, wp.z) + 1500.0) if terrain else wp.y
@@ -2344,6 +2745,19 @@ func _autopilot() -> void:
 		# climb/dive cycle that never closes the target. Level off (or slight
 		# descent) until the aircraft has accelerated again.
 		aim.y = player.global_position.y - 250.0
+	# Hard stall guard: at very low speed never aim above a shallow climb
+	# whatever the bandit does. The 210 m/s guard above still allowed a
+	# near-vertical chase (6D: 135 -> 58 m/s climbing 7 km after an A-10,
+	# hull 8% -> -72%): the aim point was far above but close in, so the
+	# pitch command stayed full up. Cap the climb slope instead.
+	var horiz_aim: float = Vector2(aim.x - player.global_position.x,
+		aim.z - player.global_position.z).length()
+	if horiz_aim > 1.0 and spd_now < 130.0:
+		aim.y = minf(aim.y, player.global_position.y + horiz_aim * 0.15)
+	if _sim_time < _ap_extend_until and dist > 1.0:
+		# Disengaging from an unwinnable turning fight: point away, stay level.
+		aim = player.global_position - to.normalized() * 3000.0
+		aim.y = player.global_position.y
 	# Terrain safety: do not let the bandit drag you into the ground. When
 	# low, never aim below your own level and keep the aim above the terrain
 	# the target flies over.
@@ -2369,18 +2783,19 @@ func _autopilot() -> void:
 	var radar_range: float = Weapons.missile("AMRAAM").range * arcade_range
 	var heat_available: bool = player.missiles.get("SWINDERM", 0) > 0 and dist > 250.0 and dist <= heat_range
 	var radar_available: bool = player.missiles.get("AMRAAM", 0) > 0 and dist > 1500.0 and dist <= radar_range
-	_ap_debug += " aspect=%.0f pipper=%.0f gun=%s lock=%s mslcd=%.1f stores=%s" % [
+	_ap_debug += " aspect=%.0f pipper=%.0f gun=%s lock=%s hp=%.0f mslcd=%.1f stores=%s" % [
 		rad_to_deg(ang), rad_to_deg(ang_pipper), in_gun_range, player_lock == best,
-		player.missile_cooldown, player.missiles]
-	if in_gun_range and player.can_fire():
-		player.consume_round(0.033)
-		_fire(player)
-	# Missiles: only when outside effective gun range and the target is in aspect.
-	elif not in_gun_range and best.health > 20.0 and ang < 0.35 \
-			and (heat_available or radar_available) and player.missile_cooldown <= 0.0:
-		player_lock = best
-		player.missile_cooldown = 12.0
-		_player_missile()
+		best.health, player.missile_cooldown, player.missiles]
+	if ap_fire:
+		if in_gun_range and player.can_fire():
+			player.consume_round(0.033)
+			_fire(player)
+		# Missiles: only when outside effective gun range and the target is in aspect.
+		elif not in_gun_range and best.health > 20.0 and ang < 0.35 \
+				and (heat_available or radar_available) and player.missile_cooldown <= 0.0:
+			player_lock = best
+			player.missile_cooldown = 12.0
+			_player_missile()
 
 
 ## True when the script sends this enemy after an escorted, still living ally.
@@ -2414,6 +2829,26 @@ func aa_weapon_range(dist: float) -> float:
 ## Testing: dive on the nearest live target, launch AGMs, then bomb on the pipper.
 var _ap_gtgt = null            # ground target the autopilot works on (no dithering)
 var _ap_along := 0.0           # last bomb-run impact offset along track (run-out trigger)
+var _ap_fight_t0 := -1.0       # sim time when the current air chase started
+var _ap_fight_start_dist := 0.0  # range at the start, for stall detection
+var _hold_nav := -1           # waypoint whose jump is held while targets live
+var _hold_until := 0.0        # sim time when the hold expires
+var _ap_egress := false       # AGM lock lost close-in: climbing away until re-acquire
+var _ap_extend_until := 0.0    # air chase disengaged until this sim time (re-engage)
+var _ap_agm_lock_timeout := 0.0  # sim time when AGM mode was entered without a lock
+var _thr_cross_logged := false  # runway threshold crossing printed once
+
+
+## Fast-travel may jump past a waypoint only when nothing is left to fight
+## there - or when the autopilot has had a fair try and the mission must not
+## block the campaign. The 3-attempt debrief rule then moves the story on.
+func _jump_allowed() -> bool:
+	if targets_left() == 0:
+		return true
+	if _hold_nav != nav_index:
+		_hold_nav = nav_index
+		_hold_until = _sim_time + 120.0
+	return _sim_time >= _hold_until
 
 
 func _autopilot_ground() -> void:
@@ -2428,15 +2863,39 @@ func _autopilot_ground() -> void:
 		_terrain_pullup()
 		return
 	var dist: float = Vector2(tgt.global_position.x - player.global_position.x, tgt.global_position.z - player.global_position.z).length()
-	if weapon_mode == "air" or (weapon_mode == "agm" and (player.missiles.get("AGM-65D", 0) == 0 or (ground_lock == null and dist < 2500.0))):
+	# Missiles before bombs: open every ground attack with the AGMs while
+	# there are any left, even when the loadout already selected bombs.
+	# Stay in AGM mode once selected for this target; do not cycle away
+	# just because the lock is momentarily null (causes mode oscillation
+	# every tick, preventing lock acquisition and firing).
+	var agm_left: int = player.missiles.get("AGM-65D", 0)
+	var was_agm := weapon_mode == "agm"
+	if agm_left > 0 and weapon_mode != "agm":
+		for i in 3:
+			_cycle_weapon_mode()
+			if weapon_mode == "agm":
+				break
+		# Entering AGM mode: start lock acquisition timeout
+		if weapon_mode == "agm" and not was_agm:
+			_ap_agm_lock_timeout = _sim_time + 15.0  # 15 seconds to acquire lock
+	elif weapon_mode == "air" or (weapon_mode == "agm" and agm_left == 0):
 		_cycle_weapon_mode()
+	# AGM lock timeout: if no lock for 15 seconds, cycle to bombs
+	if weapon_mode == "agm" and ground_lock == null and agm_left > 0 and _sim_time > _ap_agm_lock_timeout:
+		_cycle_weapon_mode()
+		_ap_agm_lock_timeout = 0.0
+	# Reset timeout when lock is acquired
+	if weapon_mode == "agm" and ground_lock != null:
+		_ap_agm_lock_timeout = 0.0
 
 	var fwd2 := Vector2(player.velocity.x, player.velocity.z)
 	if fwd2.length() < 1.0:
 		var bz: Vector3 = -player.global_transform.basis.z
 		fwd2 = Vector2(bz.x, bz.z)
 	fwd2 = fwd2.normalized()
-	var aim: Vector3 = tgt.center()
+	# P0.1 (@runtime): parked Aircraft targets have no center() method.
+	# Use center() when present (GroundObject), else global_position.
+	var aim: Vector3 = tgt.center() if tgt.has_method("center") else tgt.global_position
 	var sp := next_bomb_spec() if weapon_mode == "bomb" else {}
 	var bomb_run: bool = not sp.is_empty() and fwd2.length() > 0.5
 
@@ -2445,16 +2904,38 @@ func _autopilot_ground() -> void:
 		# the CCIP backwards with the current speed/altitude gives a point a
 		# bomb dropped there will actually hit (the old code aimed at the
 		# target, overflew it and then circled with the impact always behind).
-		var release := Vector3(tgt.global_position.x - fwd2.x * 1500.0,
-			player.global_position.y, tgt.global_position.z - fwd2.y * 1500.0)
-		for i in 4:
+		# P0.2 (lapimeno25.log: along < -1000 on 98.9% of bomb ticks, gate
+		# |along|<60 hit 1/6156): the old solve iterated X/Z at the player's
+		# current altitude and THEN clamped release.y to terrain+900, so the
+		# flown release was higher than the solved one and every bomb
+		# overshot. Fix: fix the release altitude FIRST (terrain-safe leg
+		# altitude along the approach), seed with a ballistic throw estimate,
+		# iterate X/Z at that fixed altitude to convergence.
+		var tgt_g2: float = terrain.height_at(tgt.global_position.x, tgt.global_position.z) if terrain else tgt.global_position.y
+		var rel_y: float = maxf(player.global_position.y - 250.0, tgt_g2 + 900.0)
+		var h_agl: float = maxf(rel_y - tgt_g2, 100.0)
+		var throw_est: float = maxf(player.speed(), 50.0) * sqrt(2.0 * h_agl / 9.81) * 0.75
+		var est_rx: float = tgt.global_position.x - fwd2.x * throw_est
+		var est_rz: float = tgt.global_position.z - fwd2.y * throw_est
+		if terrain != null:
+			# Terrain along the approach leg too: _clear_ground_aim below
+			# would otherwise raise the aim above the solved altitude.
+			for k in range(1, 7):
+				var t00: float = float(k) / 7.0
+				var lx: float = lerpf(player.global_position.x, est_rx, t00)
+				var lz: float = lerpf(player.global_position.z, est_rz, t00)
+				rel_y = maxf(rel_y, terrain.height_at(lx, lz) + 900.0)
+		var release := Vector3(est_rx, rel_y, est_rz)
+		for i in 8:
 			var imp = Bomb.predict_impact(release, player.velocity, sp.drag, terrain)
 			if imp == null:
 				break
-			release.x += tgt.global_position.x - imp.x
-			release.z += tgt.global_position.z - imp.z
-		release.y = maxf(player.global_position.y - 250.0,
-			(terrain.height_at(release.x, release.z) if terrain else 0.0) + 900.0)
+			var dx: float = tgt.global_position.x - imp.x
+			var dz: float = tgt.global_position.z - imp.z
+			release.x += dx
+			release.z += dz
+			if absf(dx) < 5.0 and absf(dz) < 5.0:
+				break
 		var ahead: float = Vector2(release.x - player.global_position.x,
 			release.z - player.global_position.z).dot(fwd2)
 		if ahead < -800.0 and not _ap_run_out:
@@ -2462,24 +2943,55 @@ func _autopilot_ground() -> void:
 		if _ap_run_out:
 			var away := Vector2(player.global_position.x - tgt.global_position.x,
 				player.global_position.z - tgt.global_position.z).normalized()
-			aim = Vector3(tgt.global_position.x + away.x * 7000.0,
+			aim = Vector3(tgt.global_position.x + away.x * 4000.0,
 				player.global_position.y + 600.0,
-				tgt.global_position.z + away.y * 7000.0)
-			if dist > 7000.0:
+				tgt.global_position.z + away.y * 4000.0)
+			if dist > 4000.0:
 				_ap_run_out = false
 		else:
 			aim = release
 	elif dist > 6000.0:
-		aim.y = maxf(aim.y + 600.0, player.global_position.y)
+		# P0.1 (b): descend inbound to about 1500 m AGL instead of holding
+		# cruise altitude. At 4000+ m AGL the 20-degree AGM cone and the
+		# 10 km range leave no lock window at all; at ~1500 m AGL the
+		# proven lock geometry (dist 9102 m) opens up. Never climb inbound.
+		var tgt_g: float = terrain.height_at(tgt.global_position.x, tgt.global_position.z) if terrain else tgt.global_position.y
+		aim.y = minf(player.global_position.y, tgt_g + 1500.0)
 	# Just fired an AGM inside the site's envelope: break off upwards instead
 	# of overflying the point defences.
 	if weapon_mode == "agm" and player.missile_cooldown > 5.0 and dist < 4500.0:
 		aim = tgt.global_position + Vector3.UP * 2500.0
 	# Never dive straight at a nearby ground target: a 75-degree dive at
 	# 400 m/s has no pull-out margin. Cap the descent to ~14 degrees.
+	# P0.1 (a): with AGMs aboard, no lock yet and the target already inside
+	# 6 km, the 14-degree cap keeps the target outside the 20-degree lock
+	# cone for the whole pass (depression grows as the range closes).
+	# Allow a ~31-degree terminal dive then; the terrain pull-up guard at
+	# the top of _autopilot() still overrides, and _clear_ground_aim below
+	# keeps the aim point 900 m above the terrain on the leg.
 	var horiz: float = Vector2(aim.x - player.global_position.x, aim.z - player.global_position.z).length()
+	var dive_cap: float = 0.25
+	if weapon_mode == "agm" and ground_lock == null and agm_left > 0 and dist < 6000.0 and not bomb_run:
+		dive_cap = 0.6
 	if horiz > 1.0:
-		aim.y = maxf(aim.y, player.global_position.y - horiz * 0.25)
+		aim.y = maxf(aim.y, player.global_position.y - horiz * dive_cap)
+	# Lock lost close-in: do not keep diving at the point defences. Egress
+	# up and away and re-enter for another pass (MISN-1B diag2: dist 171 m,
+	# speed bleeding to ~120 m/s inside triple AA, hull 100 -> -2).
+	# Hysteresis: without it the dist<1500 condition flips every tick and the
+	# aircraft orbits at ~1.2 km inside the AA (diag3: dist 1146-1213 for the
+	# whole endgame). Keep egressing until the lock returns or the target is
+	# 3 km behind.
+	if _ap_egress and (ground_lock != null or dist > 3000.0):
+		_ap_egress = false
+	if weapon_mode == "agm" and ground_lock == null and agm_left > 0 and dist < 1500.0 and not bomb_run:
+		_ap_egress = true
+	if _ap_egress:
+		var away2 := Vector2(player.global_position.x - tgt.global_position.x,
+			player.global_position.z - tgt.global_position.z).normalized()
+		aim = Vector3(tgt.global_position.x + away2.x * 4000.0,
+			player.global_position.y + 800.0,
+			tgt.global_position.z + away2.y * 4000.0)
 	# A ground-attack aim can sit behind a ridge: sample the whole leg and
 	# keep the steering point above the highest ground on the way there.
 	aim = _clear_ground_aim(aim, 900.0)
@@ -2489,7 +3001,7 @@ func _autopilot_ground() -> void:
 	player.afterburner = bomb_run and player.speed() < 230.0
 	if weapon_mode == "agm":
 		_ap_debug = "agm dist=%.0f glock=%s cd=%.1f" % [dist, "yes" if ground_lock != null else "no", player.missile_cooldown]
-		if ground_lock != null and player.missile_cooldown <= 0.0:
+		if ap_fire and ground_lock != null and player.missile_cooldown <= 0.0:
 			player.missile_cooldown = 8.0
 			_player_agm()
 	if bomb_run:
@@ -2500,7 +3012,7 @@ func _autopilot_ground() -> void:
 			var cross: float = (miss - fwd2 * along).length()
 			_ap_along = along
 			_ap_debug = "dist=%.0f along=%.0f cross=%.0f" % [dist, along, cross]
-			if absf(along) < 60.0 and cross < 60.0:
+			if ap_fire and absf(along) < 60.0 and cross < 60.0:
 				_player_bomb()
 				_ap_run_out = false
 
@@ -2508,8 +3020,15 @@ func _autopilot_ground() -> void:
 func _nearest_live_ground_target():
 	var nearest = null
 	var nearest_distance := INF
+	var nearest_suitable = null
+	var nearest_suitable_distance := INF
 	for target in targets:
-		if not is_instance_valid(target) or not target.alive or not target.has_method("center"):
+		# P0.1 (@runtime): do not require center() here. Direct MISN-1C ground
+		# targets are parked Aircraft nodes (no center method); requiring it
+		# made every ground target invisible and _autopilot_ground() never
+		# ran. _autopilot_ground() now uses global_position when center()
+		# is absent. Transport/escort filtering below still applies.
+		if not is_instance_valid(target) or not target.alive:
 			continue
 		# Älä kohdista kuljetuslentokoneita eikä saatettavia kohteita (MISN-1C: C-130)
 		var model_name = target.get("model_name")
@@ -2523,11 +3042,28 @@ func _nearest_live_ground_target():
 				continue
 		if target.get_meta("part_id", -1) in _escort_ids:
 			continue
+		# P0 (@runtime, E2/E3): same-side objects are never engaged. The ground
+		# branch marks every object outside the home area as hostile+target
+		# regardless of side, so the autopilot used to destroy friendly
+		# buildings (E2: nbldg2 -> block 13 -> var0=1 -> "Mission failed").
+		# Mirrors the team filter already used by _update_lock (line ~3835).
+		var tteam = target.get("team")
+		if tteam != null and int(tteam) == 1:
+			continue
 		var distance: float = target.global_position.distance_to(player.global_position)
 		if distance < nearest_distance:
 			nearest = target
 			nearest_distance = distance
-	return nearest
+		# P0.1 (p01_instrumented.out): flying aircraft also sit in `targets`
+		# and used to win this pick (tgt=MIRAGE inGO=false), so the ground
+		# profile chased a flying jet it can never lock. Prefer targets the
+		# AGM profile can actually engage: ground objects and parked jets.
+		var suitable: bool = ground_objects.has(target) \
+			or target.get("on_ground") == true or target.get("standby") == true
+		if suitable and distance < nearest_suitable_distance:
+			nearest_suitable = target
+			nearest_suitable_distance = distance
+	return nearest_suitable if nearest_suitable != null else nearest
 
 
 
@@ -2673,6 +3209,35 @@ func _ap_vs_hold(vs_cmd: float, tc := 2.0) -> void:
 	player.controls.x = clampf(dn / denom, -1.0, 1.0)
 
 
+## Defensive break against an incoming missile: beam it (fly perpendicular
+## to its line of sight), dive for energy and dump countermeasures. The aim
+## keeps terrain clearance so the evade never flies into a hill.
+func _autopilot_evade() -> void:
+	var m = null
+	for cand in player.incoming:
+		if is_instance_valid(cand) and cand.get("alive") != false:
+			m = cand
+			break
+	if m == null:
+		return
+	var to_m: Vector3 = m.global_position - player.global_position
+	var beam: Vector3 = to_m.cross(Vector3.UP)
+	if beam.length() < 1.0:
+		beam = player.global_transform.basis.x
+	beam = beam.normalized()
+	# Turn to the side the aircraft already leans to - less bank to reverse.
+	if beam.dot(player.global_transform.basis.x) < 0.0:
+		beam = -beam
+	var aim: Vector3 = player.global_position + beam * 3000.0
+	if terrain:
+		aim.y = maxf(terrain.height_at(aim.x, aim.z) + 800.0, player.global_position.y - 150.0)
+	player.steer_towards(aim, 0.8, 350.0, AUTOPILOT_COMBAT_BANK_LIMIT)
+	player.throttle = 1.0
+	player.afterburner = true
+	_drop_countermeasure(player)
+	_ap_debug = "evade mdist=%.0f cm=%d" % [to_m.length(), player.countermeasures]
+
+
 func _autopilot_land() -> void:
 	if home_runway == null and not (player.land_at is Vector3):
 		_say("No home runway found", 3.0)
@@ -2762,6 +3327,11 @@ func _autopilot_land() -> void:
 	# Terminal guidance targets the mission landing SPOT when it lies on the
 	# runway; otherwise it falls back to the runway centre.
 	var overrun: Vector3 = _landing_target(center, dir, side, runway_half, runway_width)
+	# Never aim past the touchdown zone: a far aim point (runway end / distant
+	# SPOT) pulled the flare kilometres down the strip (1A 2026-12-15: touch
+	# ~3.3 km past a 702 m runway, rollout along=4588).
+	if (overrun - threshold).dot(dir) > 300.0:
+		overrun = threshold + dir * 300.0
 	# Power-the-glide controller: below the glideslope add power, above it cut
 	# power. Keeps the 3-degree interception stable: the flight model's
 	# throttle/trim equilibrium has a sinking bias, and the old point-steering
@@ -2773,6 +3343,16 @@ func _autopilot_land() -> void:
 	# The local ground only acts as a safety floor (terrain_floor below).
 	var h: float = player.global_position.y - threshold.y
 	var gs_err: float = h - target_agl
+	# One-shot measurement at the threshold crossing: the height there decides
+	# whether a runway overshoot is an approach problem or a flare problem.
+	if along >= 0.0 and not _thr_cross_logged:
+		_thr_cross_logged = true
+		var spot_s := "none"
+		if player.land_at is Vector3:
+			spot_s = "(%.0f,%.0f,%.0f)" % [player.land_at.x, player.land_at.y, player.land_at.z]
+		print("THRESHOLD CROSS agl=%.1f h=%.1f gs_err=%.1f spd=%.0f thr=(%.0f,%.0f,%.0f) ctr=(%.0f,%.0f,%.0f) spot=%s" % [
+			agl, h, gs_err, player.speed(), threshold.x, threshold.y, threshold.z,
+			center.x, center.y, center.z, spot_s])
 	var terrain_floor: float = minf(target_agl, 40.0 + approach_distance * 0.02)
 	var glide_power: float = clampf(0.55 + 0.4 * clampf(-gs_err / 150.0, -0.35, 1.0), 0.2, 0.95)
 	var script_land_distance := -1.0
@@ -2924,25 +3504,29 @@ func _autopilot_land() -> void:
 		player.steer_heading(threshold + dir * (along + 2500.0), 0.8)
 		# Nominal glide sink (-v sin 3 deg, ~8 m/s at 150 m/s) plus a
 		# correction: below the slope (gs_err < 0) -> sink less.
-		var vs_cmd: float = -player.speed() * sin(deg_to_rad(GLIDE_SLOPE)) + clampf(-gs_err / 12.0, -10.0, 7.0)
+		# A large glide error needs a steep descent early: with the old -10 m/s
+		# cap the aircraft reached the threshold ~950 m high at 400 m/s
+		# (measured 2026-12-15) and then floated kilometres past a 702 m runway.
+		var vs_cmd: float = -player.speed() * sin(deg_to_rad(GLIDE_SLOPE)) + clampf(-gs_err / 12.0, -25.0 if agl > 300.0 else -10.0, 7.0)
 		if agl < terrain_floor:
 			vs_cmd = maxf(vs_cmd, (terrain_floor - agl) * 0.5)
 		_ap_vs_pitch(vs_cmd, 0.8, 0.3)
-		_ap_autothrottle(160.0)   # bleed to the short-final speed
+		_ap_autothrottle(120.0)   # bleed to the short-final speed
 		player.afterburner = false
 		return
 	# Phase 3: Short final (1.5-3 km): dead center on the glide slope, slowing
-	# for the touchdown speed. Target ~105 m/s: the touch-down check accepts
-	# < 165 m/s but < 115 m/s counts as a gentle landing, and the fast touches
-	# (160 m/s) used to swing the tail out on the flare. The speed bleeds under
+	# for the touchdown speed. A touch at ~144 m/s rolled ~1.6 km past a 702 m
+	# runway (measured 2026-12-15: along=2754), so the flare-entry speed is the
+	# real problem, not the brakes. Target ~95 m/s (~1.5 x stall): the
+	# touchdown then needs only ~0.5-0.7 km of roll-out. The speed bleeds under
 	# the autothrottle; brakes bite only on a real overspeed (+10 m/s).
 	if along < -1500.0:
 		player.steer_heading(threshold + dir * (along + 1500.0), 0.35)
-		var vs_cmd2: float = -player.speed() * sin(deg_to_rad(GLIDE_SLOPE)) + clampf(-gs_err / 8.0, -8.0, 5.0)   # above the slope -> sink more
+		var vs_cmd2: float = -player.speed() * sin(deg_to_rad(GLIDE_SLOPE)) + clampf(-gs_err / 8.0, -20.0 if agl > 300.0 else -8.0, 5.0)   # above the slope -> sink more
 		if agl < terrain_floor:
 			vs_cmd2 = maxf(vs_cmd2, (terrain_floor - agl) * 0.5)
 		_ap_vs_pitch(vs_cmd2, 0.8, 0.3)
-		_ap_autothrottle(145.0)   # touchdown window: the ground model accepts < 140 m/s
+		_ap_autothrottle(95.0)   # flare entry: sets the touchdown speed (idle in the flare)
 		player.afterburner = false
 		return
 	# Terminal commit begins 1.5 km out so the aircraft can arrest sink before
@@ -2960,13 +3544,18 @@ func _autopilot_land() -> void:
 		elif gs_err < -100.0:
 			sink = clampf((agl - 2.5) * 0.05 + 0.9, 1.2, 3.0)
 		else:
-			sink = clampf((agl - 2.5) * 0.35 + 0.9, 1.2, 4.5)
+			# Cap below the 7 m/s soft-landing limit but steep enough to put
+			# the aircraft down inside the touchdown zone.
+			sink = clampf((agl - 2.5) * 0.35 + 0.9, 1.2, 6.0)
 		var spot_target_offset := overrun.distance_to(player.land_at) if player.land_at is Vector3 else -1.0
 		_ap_debug += " flare_sink=%.1f target_offset=%.1f spot_target=%.1f" % [
 			sink, overrun.distance_to(center), spot_target_offset]
 		_ap_vs_pitch(-sink, 1.5, 0.35)
 		player.throttle = 0.04
-		player.brakes = false
+		# Speedbrakes stay on through the flare until the touchdown speed:
+		# idle drag alone equilibrated at ~144 m/s (measured 2026-12-15) and
+		# the 702 m runway cannot absorb that roll-out.
+		player.brakes = player.speed() > 100.0
 		player.afterburner = false
 		return
 
@@ -2975,7 +3564,7 @@ func _autopilot_land() -> void:
 		player.steer_heading(overrun, 0.2)
 		var vs_cmd3: float = clampf((5.0 - agl) / 12.0, -3.0, 2.0)
 		_ap_vs_pitch(vs_cmd3, 0.8, 0.3)
-		_ap_autothrottle(115.0)
+		_ap_autothrottle(85.0)
 		player.afterburner = false
 		return
 
@@ -3011,6 +3600,11 @@ func _enemy_ai() -> void:
 			fighters.append(a)
 	for e in fighters:
 		if not e.alive:
+			continue
+		# A raider holding its briefing position (standby) is not in the fight
+		# yet - the scenario block activates it. Letting it shoot first made a
+		# contact fire a missile before its scene ever ran.
+		if e.standby:
 			continue
 		e.evading = not e.incoming.is_empty()
 		if e.evading and e.cm_cooldown <= 0.0 and e.countermeasures > 0 and randf() < 0.05:
@@ -3094,12 +3688,14 @@ func _is_transport_model(model: String) -> bool:
 ## AA guns fire leading flak bursts; SAM sites launch guided missiles. Both need
 ## line of sight over the terrain and the target inside range and ceiling.
 func _air_defences(dt: float) -> void:
-	# Target all hostile aircraft (player + hostile allies)
+	# Aircraft a site may engage. The SITE's team decides (2026-12-15: the old
+	# test used the PLAYER's team, which was never set (0 = neutral), so an
+	# own-side ZSU-23 shot the player down in MISN-13B).
 	var hostile_aircraft: Array = []
-	if player.alive and not player.on_ground and player.team != 1:
+	if player.alive and not player.on_ground:
 		hostile_aircraft.append(player)
 	for a in allies:
-		if a.alive and not a.on_ground and a.team != 1:
+		if a.alive and not a.on_ground:
 			hostile_aircraft.append(a)
 
 	for o in aa_sites:
@@ -3114,6 +3710,8 @@ func _air_defences(dt: float) -> void:
 		var best_target = null
 		var best_dist := 1e9
 		for target in hostile_aircraft:
+			if target.team == o.team:
+				continue  # same side as the site: never a target
 			var muzzle_to_target: Vector3 = target.global_position - muzzle
 			var dist: float = muzzle_to_target.length()
 			if dist < best_dist and dist <= o.weapon.range and muzzle_to_target.y <= o.weapon.ceiling and _line_of_sight(muzzle, target.global_position):
@@ -3179,6 +3777,9 @@ func _launch_missile(shooter: Node3D, name: String, target: Node3D) -> void:
 	target.incoming.append(m)
 	if shooter == player and cockpit_windows != null:
 		cockpit_windows.show_missile(m, target, Weapons.label(name))
+		cockpit_windows.show_target(target, Weapons.label(name))
+	if target == player and shooter != player and cockpit_windows != null and is_instance_valid(shooter):
+		cockpit_windows.show_target(shooter, "INCOMING " + Weapons.label(name))
 	if target == player:
 		_say("MISSILE WARNING - %s! Countermeasures: F" % Weapons.missile(name).label, 3.0)
 		radio_call(_wingman_actor(), 17, 15.0, true)          # watch it, missile on you
@@ -3186,11 +3787,16 @@ func _launch_missile(shooter: Node3D, name: String, target: Node3D) -> void:
 		radio_call(_actor(target), 17, 15.0, true)
 
 
-## Weapon parameters with the original WDAT damage / blast radius applied.
+## Weapon parameters with the original WDAT damage / blast radius and the
+## DYNM missile max speed applied when the object data provides them.
 func spec(name: String) -> Dictionary:
 	if not _specs.has(name):
 		var base: Dictionary = Weapons.BOMBS[name] if Weapons.is_bomb(name) else Weapons.missile(name)
-		_specs[name] = Weapons.apply_wdat(base, SCData.model(base.model)) if base.get("ground", Weapons.is_bomb(name)) else base
+		var model = SCData.model(base.model)
+		var s0: Dictionary = Weapons.apply_wdat(base, model) if base.get("ground", Weapons.is_bomb(name)) else base
+		if not Weapons.is_bomb(name):
+			s0 = Weapons.apply_dmiss(s0, model)
+		_specs[name] = s0
 	return _specs[name]
 
 
@@ -3249,8 +3855,57 @@ func _drop_countermeasure(a) -> void:
 		m.offer_decoy(a, pos)
 
 
+## P0.1 instrumentation (debug_log only): classify AGM lock candidates so a
+## direct-flight log shows list membership, flags, LOS, angle and range for
+## the autopilot's chosen ground target instead of guessing the root cause.
+func _lock_debug() -> String:
+	var go_alive := 0
+	var go_ok := 0
+	var go1_name := "-"
+	for o in ground_objects:
+		if is_instance_valid(o) and o.alive:
+			go_alive += 1
+			if o.get("hittable") == true and (o.get("hostile") == true or o.get("is_target") == true):
+				go_ok += 1
+				if go1_name == "-":
+					go1_name = str(o.get("display_name"))
+	var tgt_alive := 0
+	var tgt_parked := 0
+	var alive_names: Array[String] = []
+	for t in targets:
+		if is_instance_valid(t) and t.alive:
+			tgt_alive += 1
+			if alive_names.size() < 6:
+				alive_names.append(str(t.get("display_name")))
+			if t.get("on_ground") == true or t.get("standby") == true:
+				tgt_parked += 1
+	var s := " lockdbg go=%d/%d(%s) tgt=%d parked=%d alive=[%s]" % [go_ok, go_alive, go1_name, tgt_alive, tgt_parked, ",".join(alive_names)]
+	var joy = _ap_gtgt if is_instance_valid(_ap_gtgt) and _ap_gtgt.alive else _nearest_live_ground_target()
+	if joy != null:
+		var pos: Vector3 = joy.center() if joy.has_method("center") else joy.global_position
+		var nose: Vector3 = -player.global_transform.basis.z
+		var to: Vector3 = pos - player.global_position
+		var ang_deg: float = rad_to_deg(nose.angle_to(to.normalized())) if to.length() > 0.01 else 180.0
+		var rng: float = float(Weapons.MISSILES["AGM-65D"].range)
+		s += " tgt=%s inGO=%s dist=%.0f ang=%.1f/20.0deg range=%s los=%s hit=%s hos=%s ist=%s ctr=%s" % [
+			joy.display_name, ground_objects.has(joy), to.length(), ang_deg, to.length() <= rng,
+			_line_of_sight(player.global_position, pos + Vector3.UP * 4.0),
+			str(joy.get("hittable")), str(joy.get("hostile")), str(joy.get("is_target")), joy.has_method("center")]
+	return s
+
+
 ## Best hostile aircraft (air mode) or ground target (AGM mode) inside the
 ## player's forward lock cone.
+## Designated-target window follows the current lock (air or ground).
+func _update_target_window() -> void:
+	if cockpit_windows == null:
+		return
+	var t = player_lock if player_lock != null else ground_lock
+	if t != null and is_instance_valid(t):
+		var nm: String = String(t.get("display_name")) if t.get("display_name") != null else "TARGET"
+		cockpit_windows.show_target(t, nm)
+
+
 func _update_lock() -> void:
 	player_lock = null
 	ground_lock = null
@@ -3271,6 +3926,39 @@ func _update_lock() -> void:
 			if ang < best_g and _line_of_sight(player.global_position, o.center() + Vector3.UP * 4.0):
 				best_g = ang
 				ground_lock = o
+		# P0.1 (measured, p01_instrumented.out): parked enemy jets are Aircraft
+		# nodes in `targets` only - not in `ground_objects`, no center(), no
+		# hittable/is_target. The loop above can never lock them (inGO=false
+		# on every lockdbg sample, glock never named). Scan parked targets
+		# with the same cone/range/LOS; friendly parked aircraft excluded by
+		# team, transports/escorts mirror _nearest_live_ground_target().
+		for t in targets:
+			if not is_instance_valid(t) or not t.alive:
+				continue
+			if t.get("on_ground") != true and t.get("standby") != true:
+				continue
+			if t.get("team") == 1:
+				continue
+			var tmodel = t.get("model_name")
+			if tmodel != null:
+				var is_transport := false
+				for frag in TRANSPORT_MODELS:
+					if String(tmodel).begins_with(frag):
+						is_transport = true
+						break
+				if is_transport:
+					continue
+			if t.get_meta("part_id", -1) in _escort_ids:
+				continue
+			var tpos: Vector3 = t.center() if t.has_method("center") else t.global_position
+			var tto: Vector3 = tpos - player.global_position
+			if tto.length() > Weapons.MISSILES["AGM-65D"].range * range_mul:
+				continue
+			var tang := nose.angle_to(tto.normalized())
+			if tang < best_g and _line_of_sight(player.global_position, tpos + Vector3.UP * 4.0):
+				best_g = tang
+				ground_lock = t
+		_update_target_window()
 		return
 	var fwd: Vector3 = -player.global_transform.basis.z
 	var best := 0.75 if arcade else LOCK_CONE
@@ -3284,6 +3972,7 @@ func _update_lock() -> void:
 		if ang < best:
 			best = ang
 			player_lock = e
+	_update_target_window()
 
 
 ## Selects the next carried store (the armament screen highlight follows it).
@@ -3440,6 +4129,8 @@ func _player_bomb() -> void:
 			bombs_in_flight.append(b)
 			if cockpit_windows != null:
 				cockpit_windows.show_bomb(b, Weapons.label(name))
+				if ground_lock != null and is_instance_valid(ground_lock):
+					cockpit_windows.show_target(ground_lock, String(ground_lock.get("display_name")))
 			return
 	_say("No bombs left.", 2.0)
 
@@ -3522,6 +4213,12 @@ func _on_ground_destroyed(o) -> void:
 		else:
 			stats.wingman_ground_kills += 1
 	kills += 1
+	if debug_log:
+		# Dynamic ownership proof (MISN-BW): which PART models die, in order,
+		# so the static var0-writer analysis can be checked against a run.
+		print("DESTROYED %s part=%d model=%s side=%d pos=%s" % [
+			o.display_name, int(o.get_meta("part_id", -1)), str(o.get_meta("part_model", "")),
+			int(o.get_meta("part_side", -1)), o.center() if o.has_method("center") else o.global_position])
 	_say("%s destroyed!" % o.display_name, 3.0)
 	_check_mission()
 
@@ -3794,12 +4491,23 @@ func _setup_cockpit_model() -> void:
 			bb.position.y + bb.size.y * 0.54,
 			bb.position.z + bb.size.z * 0.48)
 		seat = mi.transform * local_seat
-	var use_photo: bool = cockpit_style == "photo" and profile.has("ckpt") and SCData.has(profile.ckpt)
-	var use_3d: bool = cockpit_style == "3d" and profile.has("ckpt") and SCData.has(profile.ckpt)
+	var cockpit_layout := "f16"
+	if profile.has("layout"):
+		cockpit_layout = String(profile.layout)
+	# The photo and 3d shells are F-16 implementations (F-16 panel photo /
+	# F-16PIT rebuild). Other aircraft keep the data-driven original cockpit
+	# until their own shells exist - an F-16 shell on an F-22 would be wrong.
+	var f16_shell: bool = cockpit_layout == "f16"
+	var use_photo: bool = f16_shell and cockpit_style == "photo" and profile.has("ckpt") and SCData.has(profile.ckpt)
+	var use_3d: bool = f16_shell and cockpit_style == "3d" and profile.has("ckpt") and SCData.has(profile.ckpt)
 	var photo_loaded := false
 	var cockpit_instruments_profile: Array = []
 	if profile.has("instruments"):
 		cockpit_instruments_profile = profile.instruments
+	var cockpit_screens: Array = []
+	if profile.has("screens"):
+		cockpit_screens = profile.screens
+	var cockpit_ckpt := String(profile.get("ckpt", ""))
 	if use_photo:
 		# Image-built 3D cockpit shell: a full-screen front plane keeps the live
 		# instruments aligned, cropped side consoles/knee/canopy add parallax.
@@ -3829,13 +4537,11 @@ func _setup_cockpit_model() -> void:
 		instruments = preload("res://scripts/game/cockpit_instruments.gd").new()
 	instruments.name = "CockpitInstruments"
 	player.add_child(instruments)
+	var layout_name := cockpit_layout
 	if use_3d:
 		instruments.setup(self, seat)
 	else:
-		var layout_name := "f16"
-		if profile.has("layout"):
-			layout_name = String(profile.layout)
-		instruments.setup(self, seat, photo_loaded, cockpit_instruments_profile, layout_name)
+		instruments.setup(self, seat, photo_loaded, cockpit_instruments_profile, layout_name, cockpit_screens, cockpit_ckpt)
 	cockpit_instruments = instruments
 	rig.cockpit_instruments = instruments
 	var windows = preload("res://scripts/game/cockpit_windows.gd").new()
@@ -3846,7 +4552,10 @@ func _setup_cockpit_model() -> void:
 	if _instrument_editor == null:
 		_instrument_editor = CockpitInstrumentEditor.new()
 		add_child(_instrument_editor)
-	_instrument_editor.setup(instruments)
+	if not photo_loaded:
+		# The photo panel defines the module positions (physical cut-outs):
+		# a saved free-form layout must not pull them out of their recesses.
+		_instrument_editor.setup(instruments, layout_name)
 	print("cockpit model attached: ", model_path, " from ", path)
 
 
@@ -4088,6 +4797,11 @@ func _end_mission(reason: String) -> void:
 	if mission_over or mission == null:
 		return
 	mission_over = true
+	# Refresh the script-success state at the final moment: the flag may
+	# have been set by a script block after the last kill/waypoint event
+	# that called _check_mission (see the poll at the end of _script_tick).
+	if _success_flag >= 0 and vm_var(_success_flag) == 1:
+		_script_success = true
 	var done: bool = mission_complete or _script_success or targets_left() == 0
 	var result := "failed"
 	var why := ""
@@ -4096,9 +4810,30 @@ func _end_mission(reason: String) -> void:
 			var home: bool = _is_home_runway_position(player.global_position)
 			var spot_distance: float = Vector2(player.land_at.x - player.global_position.x,
 				player.land_at.z - player.global_position.z).length() if player.land_at is Vector3 else -1.0
-			print("LAND_REPORT home=%s runway=%s runway_dist=%.0f spot_dist=%.0f player=%s" % [
+			# along: position along the runway centreline from the threshold
+			# (negative = before it); rwy_len: usable runway length. Needed to
+			# prove whether the touchdown is on the strip or past its end.
+			var fr_rep := _runway_frame()
+			var along_rep := -99999.0
+			var len_rep := -1.0
+			if not fr_rep.is_empty():
+				along_rep = (player.global_position - fr_rep.threshold).dot(fr_rep.dir)
+				len_rep = float(fr_rep.get("length", -1.0))
+			# Touchdown and roll-out decomposition (audit B9/A4): the point and
+			# speed of the first ground contact make the "touchdown offset vs
+			# roll-out" split measurable instead of inferred.
+			var td_along := -99999.0
+			var rollout := -1.0
+			var decel := -1.0
+			if _td_valid and not fr_rep.is_empty():
+				td_along = (_td_pos - fr_rep.threshold).dot(fr_rep.dir)
+				rollout = along_rep - td_along
+				if rollout > 1.0:
+					decel = (_td_speed * _td_speed) / (2.0 * rollout)
+			print("LAND_REPORT home=%s runway=%s runway_dist=%.0f spot_dist=%.0f along=%.0f rwy_len=%.0f td_along=%.0f td_spd=%.1f rollout=%.0f decel=%.2f td_sim=%.1f player=%s" % [
 				home, str(home_runway.display_name) if home_runway != null else "none",
-				player.global_position.distance_to(_home_runway_center()), spot_distance, player.global_position])
+				player.global_position.distance_to(_home_runway_center()), spot_distance, along_rep, len_rep,
+				td_along, _td_speed, rollout, decel, _td_sim, player.global_position])
 			result = "success" if done and home else "incomplete"
 			why = "Landed at base." if home else "Landed away from base."
 			if not done:
@@ -4141,7 +4876,7 @@ func _end_mission(reason: String) -> void:
 
 
 func _check_mission() -> void:
-	if mission == null or mission_complete:
+	if mission == null or mission_complete or mission_over:
 		return
 	if _success_flag >= 0 and vm_var(_success_flag) == 1:
 		_script_success = true
@@ -4164,15 +4899,23 @@ func targets_left() -> int:
 	# Enemy aircraft of scenes not entered yet are targets still to come.
 	var pending := 0
 	if mission != null:
-		var side: int = mission.player_part().side
+		var camp: int = _camp_of(mission.player_part())
 		for pi in _scene_wait:
 			var p: Dictionary = mission.parts[pi]
-			if p.side != side and not _escort_ids.has(p.id):
+			if _camp_of(p) != camp and not _escort_ids.has(p.id):
 				pending += 1
 	var alive: int = 0
 	for t in targets:
-		if is_instance_valid(t) and t.alive:
-			alive += 1
+		if not (is_instance_valid(t) and t.alive):
+			continue
+		# Objectives are hostile: own-side objects (MISN-1C counts friendly
+		# ground structures) and escorted transports are never objectives,
+		# or the mission stays permanently incomplete (13/14).
+		if t.get("team") == 1:
+			continue
+		if _escort_ids.has(t.get_meta("part_id", -1)):
+			continue
+		alive += 1
 	return alive + pending
 
 

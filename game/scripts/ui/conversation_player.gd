@@ -22,6 +22,9 @@ signal visual_step_presented(conversation_index: int, step_index: int, opcode: i
 
 var campaign
 var conv_index := 0
+## Conversation index -> times played, so yes/no answers alternate and both
+## branches of the campaign's offer/re-offer chains get explored.
+static var _answer_tries := {}
 var result := {"accepted": true}
 ## Option index taken in demo/auto mode. 0 = the original default path; other
 ## values let the visual sweep cover the alternative dialogue branches.
@@ -199,6 +202,8 @@ func _compose_back(name: String) -> Dictionary:
 		# each layer brings its partial palette from its own archive (OPTPALS / CONVPALS)
 		var archive := "opt" if layer.archive == 1 else "conv"
 		var fr: Array = Art.frames(archive, layer.shape)
+		if _debug_faces() and fr.is_empty():
+			print("BACK LAYER MISSING archive=%s shape=%d y=%d" % [archive, layer.shape, layer.y])
 		if not fr.is_empty():
 			Art.blit(canvas, fr[0], Vector2i(0, layer.y))
 		var pals := Art._entries(Art.archives()[archive][1])
@@ -237,9 +242,15 @@ func _clear_talker() -> void:
 	_mouth.texture = null
 
 
+func _debug_faces() -> bool:
+	return OS.get_cmdline_args().has("--debug_hotspots") or OS.get_cmdline_user_args().has("--debug_hotspots")
+
+
 func _add_figure(name: String, at: Vector2i) -> void:
 	var gf = Art.gameflow()
 	var fr: Array = Art.frames("conv", gf.figures.get(name, -1))
+	if _debug_faces():
+		print("FIGURE '%s' shape=%d frames=%d at=%s" % [name, gf.figures.get(name, -1), fr.size(), str(at)])
 	if fr.is_empty() or not _bg.has_meta("palette"):
 		return
 	var t := TextureRect.new()
@@ -254,9 +265,10 @@ func _add_figure(name: String, at: Vector2i) -> void:
 
 func _figure_image(fr: Array, at: Vector2i, pal: PackedColorArray) -> Image:
 	var canvas := Art.new_canvas()
-	for k in [0, HAIR, SHOULDERS]:
-		if k < fr.size():
-			Art.blit(canvas, fr[k], at)
+	# Every layer the wide-shot shape has, in its own order: body, head,
+	# features, hair... Drawing only a fixed subset left figures headless.
+	for k in fr.size():
+		Art.blit(canvas, fr[k], at)
 	return Art.canvas_image(canvas, pal)
 
 
@@ -280,6 +292,9 @@ func _show_closeup(bg: String, name: String, at: Vector2i, mood := 255) -> void:
 	if shape < 0:
 		push_warning("Conversation: no FACE entry for speaker '%s' (head will be missing)" % name)
 	var fr: Array = Art.frames("conv", shape)
+	if _debug_faces():
+		print("FACE '%s' shape=%d frames=%d at=%s mood=%d face_pal=%d" % [
+			name, shape, fr.size(), str(at), mood, gf.face_palette])
 	_bg.texture = _tex(Art.canvas_image(b.canvas, pal))
 	_clear_talker()
 	if fr.is_empty():
@@ -333,10 +348,13 @@ func _say(speaker: String, voc: String, text: String) -> void:
 	# leave the speaker's head completely still even though the line was shown.
 	_talking = not _mouth_frames.is_empty()
 	await _present_visual_step()
-	# Auto-advance in demo/headless mode (--demo or --auto)
-	var auto_advance := OS.get_cmdline_user_args().has("--demo") or OS.get_cmdline_user_args().has("--auto")
+	# Auto-advance in demo/headless mode (--demo or --auto*)
+	var auto_advance := _is_auto()
+	# In a visible automated run still show each line for its natural time
+	# (voice length); headless runs skip the wait to keep tests fast.
+	var visible_auto := auto_advance and DisplayServer.get_name() != "headless"
 	var t := 0.0
-	while t < duration and not _advance and not _skip and not auto_advance:
+	while t < duration and not _advance and not _skip and (not auto_advance or visible_auto):
 		await get_tree().process_frame
 		t += get_process_delta_time()
 		if _voice.playing == false and stream != null and t > stream.get_length():
@@ -344,6 +362,17 @@ func _say(speaker: String, voc: String, text: String) -> void:
 	_talking = false
 	_face.texture = _face_still if _face.texture != null else null
 	_voice.stop()
+
+
+## True in demo/automated runs (--demo or any --auto.../--autopilot flag)
+## and in headless runs: lines advance and choices answer themselves.
+func _is_auto() -> bool:
+	if DisplayServer.get_name() == "headless":
+		return true
+	for a in OS.get_cmdline_user_args() + OS.get_cmdline_args():
+		if a == "--demo" or a.begins_with("--auto"):
+			return true
+	return false
 
 
 func _display_name(n: String) -> String:
@@ -360,6 +389,9 @@ func _display_name(n: String) -> String:
 func _present_visual_step() -> void:
 	if visual_step_presented.get_connections().is_empty():
 		return
+	# Two frames: the first lets choice buttons enter the tree, the second
+	# lets the container lay them out and draw them before listeners capture.
+	await get_tree().process_frame
 	await get_tree().process_frame
 	visual_step_presented.emit(conv_index, _current_visual_step, _current_visual_opcode)
 
@@ -376,9 +408,27 @@ func _ask(options: Array) -> int:
 	_choices.get_child(0).grab_focus()
 	await _present_visual_step()
 	# Auto-answer in demo/headless mode: Yes (0) for yes/no, first wingman for wingman selection
-	var auto_advance := OS.get_cmdline_user_args().has("--demo") or OS.get_cmdline_user_args().has("--auto")
+	var auto_advance := _is_auto()
 	if auto_advance:
-		picked[0] = clampi(auto_choice, 0, options.size() - 1)
+		# Leave the choices on screen for a moment before answering.
+		if DisplayServer.get_name() != "headless":
+			await get_tree().create_timer(0.8).timeout
+		# Yes/no questions are answered alternately on repeat visits: the
+		# campaign needs BOTH branches (yes accepts, no marks the re-offer),
+		# so always-yes deadlocks in the mission pool. Other questions keep
+		# the default pick.
+		var yes := -1
+		for k in options.size():
+			if String(options[k]).to_lower().begins_with("yes"):
+				yes = k
+				break
+		if yes >= 0:
+			var key := "%d" % conv_index
+			var seen := int(_answer_tries.get(key, 0))
+			_answer_tries[key] = seen + 1
+			picked[0] = yes if seen % 2 == 0 else clampi(yes + 1, 0, options.size() - 1)
+		else:
+			picked[0] = clampi(auto_choice, 0, options.size() - 1)
 	while picked[0] < 0 and not _skip and not auto_advance:
 		await get_tree().process_frame
 	for c in _choices.get_children():

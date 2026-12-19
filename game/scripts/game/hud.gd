@@ -14,6 +14,10 @@ const COCKPIT_FONT_SCALE := 1.5
 const COCKPIT_OUTLINE_SCALE := 1.35
 
 var scene
+## HUD magnification toggled by F1 while in the cockpit (manual p. 51).
+var zoom := 1.0
+## Airspeed tape readout: false = calibrated (C), true = true airspeed (T).
+var airspeed_true := false
 var _msg := ""
 var _msg_time := 0.0
 var _msg_len := 0.0
@@ -63,7 +67,7 @@ func _draw() -> void:
 	var cam: Camera3D = scene.rig.camera
 	var sz := size
 	var c := sz * 0.5
-	var u := sz.y / 1080.0   # scale unit
+	var u := sz.y / 1080.0 * zoom   # scale unit (F1 zooms the HUD)
 	var font := get_theme_default_font()
 	var fs := _font_size(sz.y, in_framebuffer)
 	var b: Basis = p.global_transform.basis
@@ -94,7 +98,9 @@ func _draw() -> void:
 	# Waypoint direction is drawn as a steering caret later in `_draw()`.
 
 	# Airspeed (left) and altitude (right) vertical tapes, manual p. 57-59.
-	var kts: float = p.speed() * MS_TO_KTS
+	var tas: float = p.speed() * MS_TO_KTS
+	# T/C (manual p. 58): calibrated airspeed is TAS corrected for density.
+	var kts: float = tas if airspeed_true else tas * sqrt(p.air_density() / 1.225)
 	var alt_ft: float = p.global_position.y * M_TO_FT
 	var agl_ft: float = (p.global_position.y - (scene.terrain.height_at(p.global_position.x, p.global_position.z) if scene.terrain else 0.0)) * M_TO_FT
 	var half_tape := 250.0 * u
@@ -117,9 +123,12 @@ func _draw() -> void:
 		if major:
 			_right(font, "%02d" % (kt / 10), Vector2(spd_x - 12 * u, y + 6 * u), fs * 0.7, GREEN)
 	draw_line(Vector2(spd_x - 30 * u, c.y), Vector2(spd_x + 8 * u, c.y), AMBER, 3.0)
-	_text(font, "T", Vector2(spd_x - 22 * u, c.y - 18 * u), fs * 0.7, AMBER)
+	_text(font, "T" if airspeed_true else "C", Vector2(spd_x - 22 * u, c.y - 18 * u), fs * 0.7, AMBER)
 	_text(font, "M%.2f" % (p.speed() / 340.0), Vector2(spd_x, tape_bot + 32 * u), fs * 0.9, GREEN)
-	_text(font, "THR %d%%" % int(p.throttle * 100), Vector2(spd_x, tape_bot + 56 * u), fs * 0.7, GREEN)
+	# Throttle position in the original's notation (manual p. 58: MIL 1 ... AFT 5),
+	# with AB lit in afterburner.
+	_text(font, "THR %d%s" % [1 + int(roundf(p.throttle * 4.0)), " AB" if p.afterburner else ""],
+		Vector2(spd_x, tape_bot + 56 * u), fs * 0.7, AMBER if p.afterburner else GREEN)
 
 	# Altitude: ticks every 100 ft, labels every 500 ft ("55" = 5,500 ft).
 	draw_line(Vector2(alt_x, tape_top), Vector2(alt_x, tape_bot), GREEN, 2.0)
@@ -140,10 +149,13 @@ func _draw() -> void:
 		Vector2(alt_x - 22 * u, caret_y - 8 * u), Vector2(alt_x - 22 * u, caret_y + 8 * u)]), GREEN)
 	# Exact ALT/KTS readouts beside the moving tapes: these remain legible on
 	# the HUD glass without replacing the cockpit's mechanical/3D instruments.
-	var readouts: Dictionary = _readout_rects(sz)
-	var digital_values: Dictionary = _readout_values(kts, alt_ft)
-	_readout_box(font, readouts.kts, digital_values.kts, fs, u)
-	_readout_box(font, readouts.alt, digital_values.alt, fs, u)
+	# In the cockpit framebuffer the analog gauges carry the digital value
+	# inside the dial instead (screen-space boxes landed outside them).
+	if not in_framebuffer:
+		var readouts: Dictionary = _readout_rects(sz)
+		var digital_values: Dictionary = _readout_values(kts, alt_ft)
+		_readout_box(font, readouts.kts, digital_values.kts, fs, u)
+		_readout_box(font, readouts.alt, digital_values.alt, fs, u)
 	# Distance to waypoint, nautical miles, just below the altitude tape.
 	var d_nm := 0.0
 	if scene.mission != null and scene.nav_index < scene.waypoints.size():
@@ -562,14 +574,13 @@ func _radar(font: Font, c: Vector2, sz: Vector2, u: float, fs: float) -> void:
 	var origin := Vector2(sz.x - size - 40 * u, sz.y - size - 120 * u)
 	draw_rect(Rect2(origin, Vector2(size, size)), Color(0.02, 0.10, 0.02, 0.55), true)
 	draw_rect(Rect2(origin, Vector2(size, size)), GREEN, false, 2.0)
-	var horizon := origin.y + half * 0.86   # aircraft symbol row (bottom centre)
-	# range rings at 10 / 20 km (the radar default range: enemies past it are off-screen)
-	draw_arc(origin + Vector2(half, size * 0.5), size * 0.25, 0, PI, 24, Color(GREEN, 0.5), 1.0)
-	draw_arc(origin + Vector2(half, size * 0.5), size * 0.44, 0, PI, 24, Color(GREEN, 0.5), 1.0)
-	# player symbol at the bottom centre
-	draw_colored_polygon(PackedVector2Array([Vector2(origin.x + half, horizon - 7 * u), Vector2(origin.x + half - 6 * u, horizon + 5 * u),
-		Vector2(origin.x + half + 6 * u, horizon + 5 * u)]), GREEN)
-	draw_circle(origin + Vector2(half, size * 0.5), 2.5 * u, GREEN)
+	# Full-circle range rings (10 / 20 km): contacts plot all around the
+	# centred player symbol, heading-up, like the cockpit scope.
+	draw_arc(origin + Vector2(half, size * 0.5), size * 0.25, 0, TAU, 32, Color(GREEN, 0.5), 1.0)
+	draw_arc(origin + Vector2(half, size * 0.5), size * 0.44, 0, TAU, 32, Color(GREEN, 0.5), 1.0)
+	# player symbol at the centre, nose up
+	draw_colored_polygon(PackedVector2Array([Vector2(origin.x + half, origin.y + half - 7 * u), Vector2(origin.x + half - 6 * u, origin.y + half + 5 * u),
+		Vector2(origin.x + half + 6 * u, origin.y + half + 5 * u)]), GREEN)
 	var b: Basis = p.global_transform.basis
 	var fwd := Vector3(-b.z.x, 0.0, -b.z.z).normalized()
 	var right := fwd.cross(Vector3.UP)
@@ -603,8 +614,6 @@ func _radar(font: Font, c: Vector2, sz: Vector2, u: float, fs: float) -> void:
 
 static func _blip(rel: Vector3, fwd: Vector3, right: Vector3, origin: Vector2, size: float, rng: float, draw) -> void:
 	var along := rel.dot(fwd)
-	if along <= 0.0:
-		return   # the original basic radar scans a 180° arc ahead
 	if rel.length() > rng:
 		return
 	var lateral := rel.dot(right)

@@ -23,9 +23,10 @@ func _initialize() -> void:
 
 	# 1) The fixer's offer plays through the real conversation UI. (The
 	# campaign intro is not replayed here: this test starts at Selim's.)
-	# Conversations need input; --auto makes them advance by themselves, so
-	# this part runs with "godot ... --script res://tests/selims_contract_test.gd -- --auto".
-	var auto: bool = OS.get_cmdline_user_args().has("--auto") \
+	# Conversations auto-advance headless (conversation_player._is_auto) or
+	# with --auto/--demo; windowed manual runs need one of those flags too.
+	var auto: bool = DisplayServer.get_name() == "headless" \
+		or OS.get_cmdline_user_args().has("--auto") \
 		or OS.get_cmdline_user_args().has("--demo")
 	var accepted_by_player := true
 	if auto:

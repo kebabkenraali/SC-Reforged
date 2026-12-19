@@ -32,6 +32,7 @@ var _hotspots: Array = []        # [{ gf: gameflow sprite, rect: Rect2i, label, 
 var _focus := -1
 var _anim_t := 0.0
 var _auto_activated := false
+var _nav_attempts: Dictionary = {}   # "stage:label" -> clicks, caps nav loops in auto runs
 var _visited_hotspots: Dictionary = {}  # "stage:screen" -> hotspot labels already tried
 var _smooth := false
 var _loadout_screen: Control        # weapon loadout screen instance
@@ -140,14 +141,20 @@ func _build_screen(id: int) -> void:
 			Art.blit(canvas, fr[0], Vector2i.ZERO)
 	_bg.texture = ImageTexture.create_from_image(Art.canvas_image(canvas, pal))
 	# Hotspots: the sprites the current stage defines for this screen.
+	var debug_sprites: bool = OS.get_cmdline_args().has("--debug_hotspots") \
+		or OS.get_cmdline_user_args().has("--debug_hotspots")
 	for gs in campaign.screen_sprites():
-		if not campaign.available(gs):
-			continue
 		var os = null
 		for cand in s.sprites:
 			if cand.id == gs.id:
 				os = cand
 				break
+		if debug_sprites:
+			print("  SPRITE id=%s label='%s' available=%s requires=%s effects=%s" % [
+				str(gs.get("id", -1)), os.label if os != null else "?", str(campaign.available(gs)),
+				str(gs.get("requires", [])), str(gs.get("effects", []))])
+		if not campaign.available(gs):
+			continue
 		if os == null:
 			continue
 		var h := {"gf": gs, "rect": os.rect, "label": os.label, "frames": [], "node": null, "overlay": null}
@@ -176,7 +183,7 @@ func _build_screen(id: int) -> void:
 				h.overlay = o
 		_hotspots.append(h)
 	if OS.is_debug_build():
-		print("BASE screen=%d stage=%d hotspots=%s" % [id, campaign.stage, _hotspots.map(func(x): return "%s%s" % [x.label, "*" if x.node else ""])])
+		print("BASE screen=%d stage=%d hotspots=%s" % [id, campaign.stage, _hotspots.map(func(x): return "%s%s@%d,%d,%dx%d" % [x.label, "*" if x.node else "", x.rect.position.x, x.rect.position.y, x.rect.size.x, x.rect.size.y])])
 
 
 func _process(dt: float) -> void:
@@ -189,70 +196,101 @@ func _process(dt: float) -> void:
 	# Auto-activate hotspots only for unattended testing: headless runs or an
 	# explicit --autoplay flag. An interactive campaign start (--auto=campaign
 	# with a window) must wait for the player to click the hotspots.
-	var is_auto := DisplayServer.get_name() == "headless" or OS.get_cmdline_user_args().has("--autoplay") \
-		or OS.get_cmdline_user_args().has("--campaign_auto")
+	var is_auto := DisplayServer.get_name() == "headless" or _auto_flag()
+	if not is_auto:
+		return
+	# Don't pick while a conversation/cutscene/flight is running. When the
+	# action completes, _auto_activated stays false so we can pick the next
+	# hotspot on the same screen (e.g. talk to everyone, then transport).
+	if campaign.busy:
+		_auto_activated = false
+		return
 	# Tactical Operations plays its story/establishing cutscene BEFORE the
 	# first screen is selected, so the first auto tick can see zero hotspots.
 	# Do not mark the screen as handled until there is something to activate.
-	if is_auto and not _auto_activated and not _hotspots.is_empty():
-		_auto_activated = true
-		# Navigation before decoration: an office/barracks detour must lead
-		# back to the flight screen instead of cycling through posters.
-		# Tactical Operations reaches the flight screen through the tent:
-		# "Go outside" (screen 29 -> 20) and "Mission Pool" must outrank
-		# decoration hotspots, otherwise the run loops on posters/ledgers.
-		var priority_order := ["Fly", "Transport", "Go outside", "Mission Pool",
-			"Return", "Go to", "Go back", "Enter", "Talk", "Look"]
-		var best_hotspot := {}
-		var best_priority := priority_order.size()
+	if _auto_activated or _hotspots.is_empty():
+		return
+	_auto_activated = true
+	# Navigation before decoration: an office/barracks detour must lead
+	# back to the flight screen instead of cycling through posters.
+	# Tactical Operations reaches the flight screen through the tent:
+	# "Go outside" (screen 29 -> 20) and "Mission Pool" must outrank
+	# decoration hotspots, otherwise the run loops on posters/ledgers.
+	# For campaign_auto we also want to walk through conversations/rooms
+	# before leaving/transporting: Talk/Enter before Transport/Go outside.
+	var priority_order := ["Fly", "Mission Pool", "Talk", "Enter", "Transport",
+		"Go to", "Go outside", "Return", "Go back", "Save", "Look"]
+	var best_hotspot := {}
+	var best_priority := priority_order.size()
 
-		# Visits are per stage, not per screen: the same base screen is
-		# reused by many stages, and a per-screen key deadlocks the run
-		# once every hotspot on it has been tried in an earlier stage.
-		var visit_key := "%d:%d" % [campaign.stage, campaign.screen]
-		var visited: Array = _visited_hotspots.get(visit_key, [])
+	# Visits are per stage and shared by every screen of that stage: a
+	# conversation must never be replayed just because the player walked
+	# out of the room and back in (e.g. a yes/no talk that stays listed).
+	var visit_key := "%d" % campaign.stage
+	var visited: Array = _visited_hotspots.get(visit_key, [])
 
+	for h in _hotspots:
+		if not h.gf or not campaign.available(h.gf):
+			continue
+		# Skip already-tried hotspots on this screen
+		if h.label in visited:
+			continue
+		var label: String = h.label
+		var priority := priority_order.size()
+		for i in range(priority_order.size()):
+			if label.contains(priority_order[i]):
+				priority = i
+				break
+		if priority < best_priority:
+			best_priority = priority
+			best_hotspot = h
+
+	if best_hotspot:
+		# Mark as visited
+		if not _visited_hotspots.has(visit_key):
+			_visited_hotspots[visit_key] = []
+		_visited_hotspots[visit_key].append(best_hotspot.label)
+		_activate(_hotspots.find(best_hotspot))
+	elif _hotspots.size() > 0:
+		# Everything in this stage has been visited already: do not replay
+		# conversations or posters. Only use navigation hotspots that move
+		# the story on (fly, transport, enter, leave), never Talk/Look.
+		var nav_last := priority_order.find("Go back")
+		var nav_hotspot := {}
+		var nav_priority := -1
 		for h in _hotspots:
 			if not h.gf or not campaign.available(h.gf):
 				continue
-			# Skip already-tried hotspots on this screen
-			if h.label in visited:
-				continue
 			var label: String = h.label
-			var priority := priority_order.size()
+			var p := -1
 			for i in range(priority_order.size()):
 				if label.contains(priority_order[i]):
-					priority = i
+					p = i
 					break
-			if priority < best_priority:
-				best_priority = priority
-				best_hotspot = h
+			# A navigation hotspot that leads back to the same screen must not
+			# be clicked forever: give each one a couple of tries per stage.
+			# Talks get more tries: their variants chain (accept, decline,
+			# re-offer) and each variant sets flags the next one needs.
+			var key := "%s:%s" % [visit_key, label]
+			var max_tries := 12 if label.contains("Talk") else 2
+			if int(_nav_attempts.get(key, 0)) >= max_tries:
+				continue
+			if p >= 0 and p <= nav_last and (nav_priority < 0 or p < nav_priority):
+				nav_priority = p
+				nav_hotspot = h
+		if not nav_hotspot.is_empty():
+			var k2 := "%s:%s" % [visit_key, nav_hotspot.label]
+			_nav_attempts[k2] = int(_nav_attempts.get(k2, 0)) + 1
+			_activate(_hotspots.find(nav_hotspot))
 
-		if best_hotspot:
-			# Mark as visited
-			if not _visited_hotspots.has(visit_key):
-				_visited_hotspots[visit_key] = []
-			_visited_hotspots[visit_key].append(best_hotspot.label)
-			_activate(_hotspots.find(best_hotspot))
-		elif _hotspots.size() > 0:
-			# Every hotspot on this screen has been tried in this stage.
-			# Reset the list and choose again by priority; otherwise the
-			# run deadlocks after the decoration hotspots are exhausted.
-			_visited_hotspots[visit_key] = []
-			for h in _hotspots:
-				if not h.gf or not campaign.available(h.gf):
-					continue
-				var p := priority_order.size()
-				for i in priority_order.size():
-					if h.label.contains(priority_order[i]):
-						p = i
-						break
-				if p < best_priority:
-					best_priority = p
-					best_hotspot = h
-			if not best_hotspot.is_empty():
-				_visited_hotspots[visit_key].append(best_hotspot.label)
-				_activate(_hotspots.find(best_hotspot))
+## True for unattended runs. Flags may come before or after "--", so check both
+## Godot's own argument list and the user arguments.
+func _auto_flag() -> bool:
+	for a in OS.get_cmdline_user_args() + OS.get_cmdline_args():
+		if a == "--autoplay" or a == "--campaign_auto" or a == "--autopilot" or a.begins_with("--auto"):
+			return true
+	return false
+
 
 # --- input -------------------------------------------------------------------------
 
@@ -387,12 +425,11 @@ func choose_loadout(n: int) -> bool:
 		toast("Mission %d is not available." % n)
 		return false
 	# Automated runs (headless testing or --autopilot) skip the interactive
-	# loadout screen and fly with the aircraft's default weapons.
-	var automated := DisplayServer.get_name() == "headless" \
-		or OS.get_cmdline_user_args().has("--autopilot") \
-		or OS.get_cmdline_user_args().has("--campaign_auto")
+	# loadout screen and fly with the FORM LOAD preset effect 16/2b selected
+	# (null = no preset, the aircraft default stands).
+	var automated := DisplayServer.get_name() == "headless" or _auto_flag()
 	if automated:
-		campaign._pending_loadout = null
+		campaign._pending_loadout = campaign.preset_loadout()
 		return true
 	# Structured briefing first (mission data), then the weapon loadout.
 	var go_on: bool = await _show_briefing_screen(files[n])
@@ -427,9 +464,7 @@ func show_office_screen(kind: String) -> void:
 	var s = OfficeScreens.new()
 	s.campaign = campaign
 	s.kind = kind
-	s.auto_close = DisplayServer.get_name() == "headless" \
-		or OS.get_cmdline_user_args().has("--autoplay") or OS.get_cmdline_user_args().has("--autopilot") \
-		or OS.get_cmdline_user_args().has("--campaign_auto")
+	s.auto_close = DisplayServer.get_name() == "headless" or _auto_flag()
 	add_child(s)
 	await s.closed
 	s.queue_free()

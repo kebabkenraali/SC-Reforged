@@ -70,9 +70,8 @@ func _initialize() -> void:
 		var candidate_palette: PackedColorArray = figure_renderer._figure_palette(candidate_name, gf,
 			global_figure_palette)
 		var expected_canvas: Dictionary = Art.new_canvas()
-		for frame_index in [0, 1, 34]:
-			if frame_index < candidate_frames.size():
-				Art.blit(expected_canvas, candidate_frames[frame_index], Vector2i.ZERO)
+		for frame_index in candidate_frames.size():
+			Art.blit(expected_canvas, candidate_frames[frame_index], Vector2i.ZERO)
 		var expected: Image = Art.canvas_image(expected_canvas, candidate_palette)
 		var base: Image = Art.layer_image(candidate_frames[0], Vector2i.ZERO, candidate_palette)
 		if expected.get_data() != base.get_data():
