@@ -174,6 +174,10 @@ docs/PROG_VM.md, tmp/repeatability/summary.csv.
   ("ERROR MISC: EMS:VCPI Call de09 not supported"); SCCD:n patch 0x1B9B (je->jmp) ohittaa tarkistuksen.
   Debuggerin kautta vahvistettiin DGROUP DS=75E1 ja [0x322F]=0x000A. Yksityiskohdat:
   docs/re/DOSBOX_X_DEBUGGER_SESSION_2026-12-19.md. 3a/3b/3c yhä OPEN (HUD-kaappaukset puuttuvat).
+  → 2026-12-20 [OBSERVED]: oikea lento saavutettiin DOSBox-X:ssä (A = nousu, A uudelleen =
+  waypoint-lento, otsikko STRIKE). HUD:n alarivi lennossa: `000 HOME` (kaappaukset
+  tmp/dos_oracle/shots/dbx_wp_1..6.png) → 3a:lle DOS-todiste. DGROUP varmistettiin lennossa
+  DS=SS=ES=75E1; [0x322F]=0x000A (MEMDUMP_322f_flight_20261220.txt). 3b/3c yhä OPEN.
   → 2026-12-16 OSA 2: DOSBoxin SISÄINEN Ctrl+F5-kaappaus toimii ja antaa pikselintarkan, luettavan
   320x200-kuvan (tmp/dos_oracle/captures/, käsitellyt tmp/dos_oracle/evidence2/) - "HUD ei luettavissa"
   on ratkaistu menetelmän osalta. Lentoa ei kuitenkaan tavoitettu: MENU->OPTTEST onnistui hiirellä,
@@ -221,6 +225,11 @@ docs/PROG_VM.md, tmp/repeatability/summary.csv.
   (DGROUP DS=75E1, memdump 75E1:322F). Muistipiste (bpm) laukesi arvomuutokseen 00->0A, mutta
   pysähdys osui ajastin-ISR:ään (CS:IP 2C43:025E), joten kirjoittaja on yhä OPEN. Arvo 0x000A ei
   suoraan vastaa muotoa 0x10000/jakaja -> merkitys OPEN, vaatii toistokokeen.
+  → 2026-12-20 [OBSERVED]: toisto oikeassa lennossa - bpm 75e1:322f laukesi (00->0A), pysähdys
+  CS:IP=38CB:0588 = 32-bittistä protected-mode-koodia (ei DGROUP-kirjoitus) -> BPM:n pysähdyspaikka
+  epäluotettava. Kirjoittaja ratkeaa vain HEAVYLOG-CPU-lokista (DOSBox-X kirjoittaa sen
+  sulkeutuessa). Yritykset 2026-12-20: heavylog vahvistettiin konsolista, mutta lokia ei kirjoittunut
+  (levy täyttyi / tila epäselvä suljettaessa) - seuraava yritys puhtaalla reseptillä.
 - [ ] Manuaalinen ihmislento MISN-1A:sta debriefiin (ikkunallinen, ei autopilottia): käyttäjä testaa 2026-12-15;
   todiste: MISSION OVER -rivi, debrief-kuvakaappaus, kunto-%.
 - [ ] Matriisin toistokynnys: montako ajoa per tehtävä ennen "toimii"/"rikki"-päätöstä - @copilotin
@@ -390,6 +399,8 @@ docs/PROG_VM.md, tmp/repeatability/summary.csv.
     (tmp/misn_raw, tulos tmp/misn_corpus_stats_20261216.txt): 54 unreferenced / 35 control ops -
     dokumentin 113/76 EI toistu, korpus määriteltava uudelleen. [ ] BW:n omistajuus: aja
     tmp/block_owners.py MISN-BW.IFF:lle kun block-numerot tiedossa.
+    → 2026-12-20 [OBSERVED]: mission_chain MISN-BW - lohkot 2-3 tehtävänlaajuisia; block_owners:
+    lohko 2 <- SCNE 1 on_update, lohko 3 <- ei viitettä = aito globaali (ajetaan joka tikki).
 
 Huom: matriisin perustaso 2026-12-14: 36 success / 5 incomplete / 20 failed / 13 NO_RESULT (74 lentoa).
 

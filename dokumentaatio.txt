@@ -5955,6 +5955,29 @@ joka kuvaa jokaisen huoneen PNG:ksi ja lopettaa itsensä, kun kampanja on ohi:
 - Huom: peliprosessi voi irrota PowerShell-kuoresta; tapa peli vain tarkalla
   PID:llä (`taskkill /PID <id> /T /F`), ei koskaan prosessinimellä.
 
+### Autopilotti on testiväline (2026-12-20)
+
+Autopilotin (`--autopilot`) tarkoitus on **todistaa, että jokainen lentotehtävä voidaan
+suorittaa** ja että epäonnistumisesta haarautuvat linjat tavoittaa - ei pelata puolesta
+taistelevana AI:na.
+
+```powershell
+& tools\godot\Godot_v4.7.2-stable_win64.exe --path game --headless `
+  --auto=flight --mission=MISSIONS/MISN-E2.IFF --autopilot --ap_fire `
+  --log --seed=22 --timeout=900 --dir="C:/Gog games/Strike Commander"
+```
+
+- `--ap_fire`: ilman tätä autopilotti EI laukaise aseita (oletus 2026-12-18 alkaen).
+  Tehtävän läpäisytestissä se yleensä tarvitaan - muuten maali jää eloon ja ajo jatkuu.
+- `--auto_loadout`: valitsee aseet tehtävän sisällön mukaan - ilmaherruus (vihollisia
+  enemmän ilmassa): SWINDERM/AMRAAM; maahyökkäys: AGM-65D/MK82. Muut asepaikat
+  säilyttävät koneen omat oletukset. Tulostaa `AUTOLOADOUT`-rivin `--log`-tilassa.
+- `--speed=N` / `--timeout=S`: nopeuta ajoa / pidennä aikarajaa pitkille tehtäville.
+- `--campaign_flight_timeout=S`: `campaign_auto`-ajossa pakottaa lennon epäonnistumaan
+  S sekunnin jälkeen (oletus 180) - näin epäonnistumishaarat tarkastetaan nopeasti.
+- Toistokynnys (docs/ORACLE_TESTING_PROTOCOL.md): 3 ajoa "toimii"-tuomioon,
+  5 "rikki"-tuomioon, siemenet 11/22/33.
+
 Determinismiajo vaatii `--seed=12345`; ilman siementä MISN-1C poikkesi 272.5 s kohdalla. Ikkunakaappaus (`port_capture.ps1`) ei toiminut tässä ympäristössä (ikkunan kahva ei saatavilla) – pelin oma `--shot` + eri `--frames`-arvot toimii ja tuottaa siistit kehykset.
 
 ## Pelidata
@@ -8327,7 +8350,7 @@ Skaala 1-10: 10 = valmis ja todistettu, 1 = tuskin aloitettu.
 | 5 | **Taistelu-AI (SAM/ohjukset, jahtauksen lopetus)** | 1-10 | 4 | 38 tehtävää kuolee ilmataisteluohjuksiin (88 osumaa); väistö vs. hyväksytty letaalisuus on käyttäjäpäätös. Jahtaus voi jatkua loputtomasti (6D, E2 s=1234). |
 | 6 | **Ohjaamo ja instrumentit** | 1-10 | 6 | F-16/F-22 alkuperäisistä tiedostoista, yksikkötestit vihreät, käyttäjän visuaalinen hyväksyntä. Ei DOS-vertailua; sijoittelu FOV/data-johdettu, ei 1:1. |
 | 7 | **HUD** | 1-10 | 6 | Layout/attachment/camera-testit vihreät. Ei DOS-HUD-vertailua; "0 vikaa" vain yksikkötasolla. |
-| 8 | **DOS-pariteettiverifiointi (oracle)** | 1-10 | 2 | MISN-1A lentää alkuperäisessä pelissä (GOG DOSBox 0.74) ja kuvasarjat tallennettu. P0-matriisi: 0 PASS. Kysymykset 3a/3b/3c OPEN (HUD ei luettavissa, DOSBox-X jumittuu). |
+| 8 | **DOS-pariteettiverifiointi (oracle)** | 1-10 | 3 | MISN-1A lentää alkuperäisessä pelissä (GOG DOSBox 0.74) ja kuvasarjat tallennettu. P0-matriisi: 0 PASS. Kysymykset 3a/3b/3c OPEN (HUD ei luettavissa). [2026-12-20: DOSBox-X-debuggeri saatiin LENTOTILAAN - SCCD:n juurisyy oli VCPI-kutsu DE09 (ei tuettu) ja patch 0x1B9B ohittaa sen; debuggerilla vahvistettu DGROUP DS=75E1 ja [0x322F]=0x000A. Ks. docs/re/DOSBOX_X_DEBUGGER_SESSION_2026-12-19.md. HUD-kaappaukset glyph-tasolla yhä puuttuvat.] |
 | 9 | **Äänet ja musiikki** | 1-10 | 7 | Music-adlib-polku + music_test vihreä; ääniefektit alkuperäisistä PAK/VOC-tiedostoista. Ei DOS-äänen A/B-vertailua. |
 | 10 | **Kampanja, briefing/debrief, tallennus** | 1-10 | 6 | campaign_test, save/load ja debrief vihreät yksikkötesteissä; palkkio reg1-ketju toimii portissa, mutta alkuperäisen reg1-luku on OPEN. |
 
@@ -8345,7 +8368,7 @@ Skaala 1-10: 10 = valmis ja todistettu, 1 = tuskin aloitettu.
 4. **Laskeutuminen (#4)** - MITÄ ESTÄÄ: SPOT-aim todistettu alkuperäiseksi, joten touchdown-ylilento on datauskollista; klusterin kuolemat ovat ilmataistelua. MITÄ PITÄÄ TIETÄÄ: hyväksytäänkö ylilento vai säädetäänkö flare-parametreja pariteetin kustannuksella.
 5. **Taistelu-AI (#5)** - MITÄ ESTÄÄ: käyttäjäpäätös väistöstä vs. hyväksytystä letaalisuudesta; alkuperäisen AI ei ole purettavissa helposti (overlayt). MITÄ PITÄÄ TIETÄÄ: mikä on tavoiteltu uskollisuus - jos alkuperäinen on letaali, portin ei tarvitse olla älykkäämpi.
 6. **Ohjaamo (#6)** ja 7. **HUD (#7)** - MITÄ ESTÄÄ: ei DOS-vertailua; sijoittelu on FOV/data-johdettu. MITÄ PITÄÄ TIETÄÄ: alkuperäisen INST-koordinaatit (FORM:INST:RAWS:INFO) ja paletin/gainit; DOS-kaappaus ohjaamosta luettavassa muodossa.
-8. **DOS-pariteetti (#8)** - MITÄ ESTÄÄ: HUD ei luettavissa ikkunakaappauksista; DOSBox-X jumittuu SCCD:hen (4000:4DB14, cpulog tallennettu). MITÄ PITÄÄ TIETÄÄ: saadaanko debuggeri lentotilaan eri DOSBox-X-konfiguraatiolla vai pitääkö kaikki mitata kuvista (suurennettu kaappaus).
+8. **DOS-pariteetti (#8)** - MITÄ ESTÄÄ: HUD ei ole luettavissa ikkunakaappauksista. MITÄ PITÄÄ TIETÄÄ: [2026-12-20: DOSBox-X-debuggeri toimii nyt lentotilassa (SCCD-patch + VCPI DE09 -juurisyy, ks. docs/re/DOSBOX_X_DEBUGGER_SESSION_2026-12-19.md) - seuraavaksi HUD-kaappaus suurennettuna tai debuggerilla luettu HUD-tila.]
 9. **Äänet (#9)** - MITÄ ESTÄÄ: ei DOS-äänen A/B-vertailua; ADL-tulkinta osittain todistettu. MITÄ PITÄÄ TIETÄÄ: alkuperäisen soittimen taajuus/aikataulu (music_test 120 sekvenssiä on portin sisäinen).
 10. **Kampanja (#10)** - MITÄ ESTÄÄ: reg1:n luku alkuperäisessä on OPEN (GAMEFLOW_VM väittää static RE:n perusteella); palkkio näytetään vasta debriefissä. MITÄ PITÄÄ TIETÄÄ: lukeeko alkuperäinen moottori reg1:n vai toisen rekisterin maksuun (todistus STRIKE.EXE:stä + DOS-debrief-kaappaus).
 
@@ -10308,6 +10331,17 @@ mitata automaattisesti.**
 - Tiedossa: DOSBox-X:n ikkuna näyttää lentoruudun mustana; lokissa
   `Segment limit violation` -kaatuma lentotilassa.
 - Portin spawn-taulukko mitattavissa (`SPWN`-rivi `--log`-tilassa).
+
+## Toistokynnys (päätös 2026-12-20)
+
+Matriisin "toimii / rikki" -tuomio vaatii toistoja:
+
+- **Onnistuminen:** 3 ajoa (enemmistö riittää) ennen kuin merkitään toimivaksi.
+- **Epäonnistuminen:** 5 ajoa ennen kuin merkitään rikki.
+- Siemenet **11 / 22 / 33** kirjataan joka ajosta.
+
+Perustelu: sama tehtävä voi antaa eri tuloksen eri siemenillä tai buildilla
+(esim. MISN-1B oli ennen 5/5 failed ja on nyt 3/3 success). Yksi ajo ei riitä.
 
 ======================================================================
 FILE: docs\ORIGINAL_DOCTRINE.md
@@ -23052,11 +23086,65 @@ Synteettiset hiiriklikkaukset (mouse_event) toimivat OPTTEST:in valikoissa
 sai sen etenemään. Jatkossa: kun klikkaus ei reagoi, pyydä käyttäjää klikkaamaan
 tai kokeile näppäimistöä.
 
-## 7. Seuraavat toimet
+## 8. 2026-12-20 jatko: oikea lentotila DOSBox-X:ssä [OBSERVED]
+
+- **ESC ohittaa intron**: alkuanimaatio looppaa ja käynnistyy uudelleen; ESC vie
+  varmasti päävalikkoon (käyttäjän vinkki, tässä vahvistettu).
+- Oikea lentotila saavutettiin DOSBox-X:ssä (ikkunan otsikko `STRIKE`, ei
+  `OPTTEST`): `A` = automaattinen lentoonlähtö, `A` uudelleen = lento
+  ensimmäiselle waypointille.
+- **3a-todiste**: HUD:n alarivi näytti lennon aikana `000 HOME`
+  (kaappaukset `tmp/dos_oracle/shots/dbx_wp_1.png` ... `dbx_wp_6.png`).
+- **Rajoite**: `ACCEPT`-tyyppiset vahvistusnapit eivät ota synteettistä
+  hiiriklikkausta vastaan (samat klikkaukset toimivat BACKUP/CANCEL-nappeihin);
+  käyttäjän oikea klikkaus toimii. Tämä on kirjattava jokaiseen sessioon.
+
+### Debugger-todistus lennossa (2026-12-20)
+
+- `EV ds ss es` = **75e1 75e1 75e1** -> DGROUP on 75E1 myös tässä istunnossa
+  (aiempi nollatulos 75E1:326F:ssä oli intro-tila, jossa dataa ei ollut vielä ladattu).
+- `memdump 75e1:322f 16` lennossa: **`[0x322F] = 0x000A`** (tallessa:
+  `tmp/dos_oracle/MEMDUMP_322f_flight_20261220.txt`).
+- `bpm 75e1:322f` + `run` -> **"Memory breakpoint : 75E1:322F - 00 -> 0A"**
+  (kaappaus: `tmp/dos_oracle/dbg_322f_writer_20261220.png`), pysähdys
+  CS:IP = **38CB:0588**. Koodin dekoodaus (`tmp/dos_oracle/MEMDUMP_writer_38cb_570.txt`)
+  osoittaa 32-bittistä protected-mode-koodia (GS/FS-ylikirjoitukset,
+  `mov [di+1A/1E], ax` - pinomuuttujia), EI DGROUP-kirjoitusta -> BPM:n
+  pysäytyspaikka on epäluotettava (sama kuin aiemmin ISR:ssä).
+- HEAVYLOG: DOSBox-X kirjoittaa CPU-lokin vasta lopetettaessa; uutta lokia ei
+  vielä ole. Vanhat `tmp/dos_oracle/LOGCPU.TXT` (16.12.) ja `LOGCPU_new.txt`
+  ovat edellisistä istunnoista. Heavylog jätettiin päälle seuraavaa
+  sulkemisanalyysia varten.
+- Seuraava varma keino kirjoittajan tunnistamiseen: anna pelin pyöriä
+  HEAVYLOG päällä, sulje DOSBox-X, ja greppaa LOGCPU.TXT:stä DGROUP-siirtymän
+  kirjoitukset.
+
+### Waypoint-pikamatka ja flyby-kamera (portin toteutus, tarkistettu koodista)
+
+1. Laukaisu: `F7`/`next_waypoint` tai automaattisesti `--fasttravel`/
+   `--approachjump`; vain ilmassa, aktiivinen waypoint, ei vihollisia
+   `TRAVEL_SAFE_M`:in sisällä (ellei hold ole vanhentunut).
+2. `_spawn_at_waypoint_approach()` (flight_scene.gd:1550): pelaaja siirretään
+   10 km ennen waypointia saapumissuuntaa pitkin nokka kohti sitä; siipimiehet
+   samaan muodostelmaan. `nav_index` EI etene - viimeinen legi lennetään
+   normaalisti, jotta alueen skripti aktivoituu alkuperäisessä järjestyksessä.
+3. `approach_jump = true`; `rig.start_jump(JUMP_ANIM_S)` (4 s). Lentomallia ei
+   ajeta tänä aikana (`flight_scene.gd:2513-2515`).
+4. Kameran liikerata (`camera_rig.gd:_jump`): `b*(-95,15,95)` ->
+   `b*(0,7,26)`; katse koneesta `b.z*60` eteenpäin; FOV = `fov*0.82` kerrottuna
+   `sin(k*PI)`:llä; up-vektori blendataan maailman ylös suuntaan.
+5. Erillinen `start_flyby(4 s)` (`camera_rig.gd:_flyby`): kaari keulan edestä
+   vasemmalta hännän taakse (70 m sivu, 6->15 m ylös, 40->-18 m eteenpäin),
+   reaaliajassa (`dt / Engine.time_scale`) - käytetään reitin käännöksessä ja
+   laskeutumisen alussa.
+
+## 9. Seuraavat toimet
+
 - [ ] Tallenna kaikki kaappaukset pysyvään `tmp/dos_oracle/`-puuhun (ei katoa sessioiden välissä).
 - [ ] HUD-alaruutujen kaappaukset (W/D/C/R/T/N) DOSBox-X:ssä - todisteet puuttuivat aiemmin.
 - [ ] Selvitä `[0x322F]`-kirjoittaja: toista `bpm`, kaappaa heti `ev cs ip`, vertaa koodiin.
 - [ ] Kill/missile cam: lennä DOGFIGHT loppuun asti (tappo) ja kaappaa kamera.
+- [ ] Flyby-kameran vertailu DOS-versioon (samat waypoint-tilanteet molemmissa).
 
 ======================================================================
 FILE: docs\re\SCCD_RE.md
@@ -43626,7 +43714,7 @@ Lokit kopioitiin ajon jälkeen kansioon `tmp/testit_capture_misn1c_timeout_20261
 ======================================================================
 FILE: todo.md
 ======================================================================
-# TODO — animaatiot ja keskustelut (2.12.2026)
+# TODO - projektin työlista (päivitetty 2026-12-20)
 
 Tämä uusi työlista korvaa aiemman viittauksen `todo.md`-tiedostoon: projektissa
 ei ollut sellaista tiedostoa ennen tätä tehtävää. Laajempi pelin kehityksen
@@ -43642,9 +43730,9 @@ alla olevista "avoimista" kohdista oli jo korjattu dokumentteihin/koodiin
 
 P0 - estää "tehtävät pelattavissa päästä päähän" -hyväksynnän:
 - DOS-ajotodiste 0.74-reitillä: HUD luettavaksi, NAV-laskurin vaihtumishetki (3a), laskeutuminen (3b).
-- Taisteluselviytyminen: väistöpolitiikka vs. hyväksytty letaalisuus (käyttäjäpäätös).
-- E2:n lopetusehto, kun pelaaja laskeutuu ja maali jää eloon (käyttäjäpäätös).
-- MISN-11A: sentry-AWACS suojeltuna (AI/päätös). [ajo käynnissä 2026-12-20]
+- Taisteluselviytyminen: PÄÄTETTY 2026-12-20 - paranna väistöä (toteutettu: beam ohjuksen lentorataan nähden + lähi-pystyerotus).
+- E2:n lopetusehto: PÄÄTETTY 2026-12-20 - laskeutuminen päättää lennon skriptin tulokseen (toteutettu: 10 s maassa -varmistus).
+- MISN-11A: sentry-AWACS: PÄÄTETTY 2026-12-20 - priorisoi suojelu (toteutettu: `_threatens_friendly`). Ajo 11A uudelleen.
 
 P1 - tärkeä parannus:
 - on_leave @5 -semantiikka: toteutus tehty (kerran poistuessa); auki vain "kerran vs joka tik" -todiste.
@@ -43652,11 +43740,14 @@ P1 - tärkeä parannus:
 - MWRN/HUD alkuperäiskuvat käyttöön.
 - Kill cam / missile cam.
 - Manuaalinen ihmislento MISN-1A:sta debriefiin.
-- Matriisin toistokynnys (käyttäjäpäätös).
+- Matriisin toistokynnys: PÄÄTETTY 2026-12-20 - 3 ajoa onnistumiselle, 5 epäonnistumiselle, siemenet 11/22/33 (docs/ORACLE_TESTING_PROTOCOL.md).
 - VIRTUAL_COCKPIT: ANN/MWRN-paneelin näkyvyys oletusohjaamossa - visuaalinen vahvistus.
 
 P2 - syvyys:
 - Stubi -> moduuli -mappaus ajonaikaisella dumpilla; REQU-mappaus; a5:n toinen SPOT; Ghidra-kutsujen tavukuvio; BW:n omistajuus (block-numerot).
+- Lentomallin DOS-vs-port -mittaus (KEHITYSKOHTEET #3: DYNM/JDYN kytketty mutta "tuned, not exact").
+- Äänen DOS-vs-port A/B-vertailu (KEHITYSKOHTEET #9: ADL-tulkinta osin todistettu).
+- MFD-sivujen vaihto ja puuttuvat sivut AARD/AGRD/GCAM (data CKPT:ssä).
 
 P3 - myöhemmin:
 - RES-tunnistus (odottaa käyttäjän näytettä); [0x322F]-kirjoittaja (vaatii DOSBox-X-ajon).
@@ -43718,6 +43809,8 @@ Käytä `docs/JATKOSUUNNITELMA_10H.md`-tiedoston tuntijakoa: lähtötaso 0,5 h;
 RES 0,75 h; Ghidra/staattinen jäljitys 1,25 h; peruspeli 2 h; Tactical Ops
 2 h; animaatioiden visuaalinen vertailu 1,5 h; korjaukset/testit 1,5 h; raportti
 0,5 h. Lentotehtävät pysyvät koko ajan pois rajauksesta.
+[2026-12-20: tämä jako on vanhentunut - nykyinen prioriteetti on listan P0-kohdissa
+(DOS-ajotodiste, päätöskohteet) ja lentotehtäviä ajetaan todisteeksi, ei rajausta pois.]
 
 ## Rajauksen ulkopuolelle jätetty backlog
 
@@ -43885,6 +43978,11 @@ docs/PROG_VM.md, tmp/repeatability/summary.csv.
   1 vihollinen F-18 elossa ja etääntyy (7.0 -> 7.9 km); done-ehto (mission_complete / _script_success
   / targets_left==0) ei täyty. Kysymys: pitäisikö alkuperäisen päättää tehtävä laskeutumiseen, kun
   maali jää eloon? Sama päätösluokka kuin chase break-off (käyttäjä).
+  → 2026-12-20 [OBSERVED, --log s=1234, tmp/sprint_20261220/MISN-E2.out]: 900 s aikakatkaisu ilman
+  MISSION OVERia. Tällä ajolla pelaaja EI laskeutunut vaan jäi loputtomaan kääntötaisteluun
+  (aspect 61-66, lock=false, dist ~1.3 km, hull 100 %, nav 2/5, 4 vihollista elossa, korkeus ~6 km).
+  Sama mekanismi kuin 6D/NO_RESULT-klusterin loputon jahtaus: autopilotti ei irtaudu voitottomasta
+  kaartotaistelusta pysyvästi vaan palaa uudelleen. Vaatii käyttäjän päätöksen break-off-politiikasta.
 - [x] Koko baselinen uusinta 2026-12-16b suodattimen kanssa: 33 success / 39 failed / 2 NO_RESULT
   (ennen 28/45/1). Parani: 1C, 5B, 5BB, BW, E3, F2, FX. Regressioi: 6B (success->failed), A1
   (success->NO_RESULT); E2 failed->NO_RESULT. A/B-testi: 6B onnistuu ilman suodatinta (tmp/ab_6B_nofilter.out)
@@ -43955,6 +44053,12 @@ docs/PROG_VM.md, tmp/repeatability/summary.csv.
   "Mission failed"; vihollisen F-18 AI viittaa siihen a7:llä). Portti luokittelee sen viholliseksi
   (team=2), koska side=1 != pelaajan 0, ja autopilotti ampui sen (SLOT t=1946.2). Juuri: mikä
   alkuperäisessä ratkaisee puolen (TEAM-chunk? side-merkitys?). MISSION_PLAYABLE §27.
+  → 2026-12-20 [OBSERVED, --log-ajo s=1234, tmp/sprint_20261220/MISN-11A.out]: LUOKITTELU ON NYT OIKEIN -
+  SPWN t=729.0 team=1 side=1 model=AWACS (camp-pohjainen IFF, ei enää team=2). Jäljellä oleva ongelma:
+  AWACS tuhoutuu t=769.5 (40 s syntymästä, SLOT destroyed part_id=17 block=7) -> var4=1 -> Mission failed.
+  Autopilotti ei puolustanut sentryä: nav=0/2 ("Defend sentry: missed", "Return to base: missed").
+  Tämä on AI-politiikan puute (ei luokitteluvirhe) - vaatii päätöksen kuinka aggressiivisesti
+  autopilotin pitää suojella omaa sentryä.
 - [x] TEAM-chunkin merkitys alkuperäisessä: portti ei lue sitä lainkaan. Arvot: 1A [1,0,2],
   E2 [0,1], E3 [18,19], 11A [18,19]. Selvitä STRIKE.EXE:stä, mihin kenttää käytetään (REA).
   → 2026-12-16 [REVERSED, osittain]: STRIKE.EXE 0xb1401 (MZ-kuvassa, ei overlay): TEAM luetaan
@@ -44002,6 +44106,8 @@ docs/PROG_VM.md, tmp/repeatability/summary.csv.
     (tmp/misn_raw, tulos tmp/misn_corpus_stats_20261216.txt): 54 unreferenced / 35 control ops -
     dokumentin 113/76 EI toistu, korpus määriteltava uudelleen. [ ] BW:n omistajuus: aja
     tmp/block_owners.py MISN-BW.IFF:lle kun block-numerot tiedossa.
+    → 2026-12-20 [OBSERVED]: mission_chain MISN-BW - lohkot 2-3 tehtävänlaajuisia; block_owners:
+    lohko 2 <- SCNE 1 on_update, lohko 3 <- ei viitettä = aito globaali (ajetaan joka tikki).
 
 Huom: matriisin perustaso 2026-12-14: 36 success / 5 incomplete / 20 failed / 13 NO_RESULT (74 lentoa).
 
@@ -44020,6 +44126,120 @@ tarkistettu ajamalla (ei pelkkiä väitteitä).
 - [x] `landing_guidance_test`: menee nykyään läpi - todo-kohta vanhentunut.
 - [x] Auditointi osa 2: pääosa kohteista oli jo korjattu MISSION_PLAYABLE-dokumenttiin
   (ks. merkintä yllä).
+- [x] `PROJECT_STATUS_NOW.md`: korjattu yliväitteet - päiväys/build, laskeutuminen TOIMII -> OSITTAIN,
+  olematon `campain.go goodfown` poistettu, "Ei yhtään" rajattu yksikkösarjaan, T0.1 merkitty
+  määrittelemättömäksi.
+- [x] `dokumentaatio.txt` generoitu uudelleen (`tools/rebuild_dokumentaatio.py`): 168 lähdettä, 1,64 MB.
+- [ ] MISN-11A / E2 --log-ajot käynnissä (tmp/sprint_20261220/).
+  → 2026-12-20 [OBSERVED]: 11A = Mission failed (AWACS tuhoutui, sentry ei suojeltu; luokittelu nyt oikein).
+  E2 = 900 s timeout (loputon kääntötaistelu). Molemmat kirjattu omiin kohtiinsa yllä.
+- [x] Täysi testisarja lennoilla (`-Taydet 3`): 0 vikaa, MISN-1A 3/3 success.
+- [x] Hidas sarja (`-Hitaat`): `all_missions_test` 0 vikaa. `cockpit_mission_sweep` jumittui
+  (vanhentunut `FlightScene.COCKPIT_MODELS` -viittaus; mappaus siirretty cockpit_profile.gd:hen).
+  Korjattu testi käyttämään `CockpitProfile.get_profile_static()`; vahvistettu 0 vikaa.
+- [x] Käyttäjän päätökset 2026-12-20 ja niiden toteutus:
+  1. Break-off: ÄLYKKÄÄMPI UUDELLEENLIITTYMINEN - `_autopilot`: liity takaisin vain jos nopeus > 170 m/s
+     ja aspekti < 60°; muuten jatka irtautumista, ja 3 hedelmättömän yrityksen jälkeen siirry
+     maakohteisiin/reitille/laskuun (`_ap_extend_count`).
+  2. E2-lopetusehto: laskeutuminen päättää lennon skriptin tulokseen - 10 s maassa -varmistus
+     (`_ground_time`), ei enää loputonta odotusta.
+  3. Sentry-suojelu: `_threatens_friendly` priorisoi viholliset, jotka skripti käskee omien koneiden
+     kimppuun (kattaa AWACSin, ei vain saattueen).
+  4. SAM-letaalisuus: paranna väistöä - beam ohjuksen omaan lentorataan nähden + lähi-pystyerotus
+     maaston rajoissa (60° pankkiraja säilyy).
+  5. Toistokynnys: 3 ajoa onnistumiselle / 5 epäonnistumiselle, siemenet 11/22/33
+     (docs/ORACLE_TESTING_PROTOCOL.md).
+  Vahvistus: nopea testisarja uudelleenajossa; 11A/E2 ajetaan uudelleen päätösten jälkeen.
+  → 2026-12-20 uusinta-ajot (s=1234):
+  - MISN-11A-2: AWACSia EI spawnattu koko ajossa (autopilotti kulki eri reittiä), ei SLOT part_id=17 -
+    suojelun toimivuutta ei voi vielä todeta. Ajo päättyi 900 s timeoutiin (nav 1/2, ei MISSION OVER).
+  - MISN-11A s=22 [OBSERVED]: AWACS syntyy t=788.4 (team=1, oikein) mutta tuhoutuu t=828.4 (40 s) ->
+    Mission failed ("Defend sentry: missed"). Prioriteettilisä +15 km ei auta, koska autopilotti on
+    kaukana eikä reittiä seurata: sama fight-vs-route-ongelma kuin E2:ssa.
+  - MISN-E2-2: yhä 900 s timeout; pelaaja ajautui jälleen kaukaiseen kääntötaisteluun. "Älykäs
+    uudelleenliittyminen" koski vain lähitaistelua (<=2,5 km) - kaukainen 7 km:n jahtaus alkoi aina
+    uudelleen irtautumisen jälkeen.
+  → 2026-12-20 jatko: reittiprioriteetti irtautumisen jälkeen (`_ap_route_priority_until`, 120 s) -
+  kaukaista vihollista (>3 km) ei valita, jos ei lähene (closure < 150 m/s). Testit: koko sarja 0 vikaa;
+  E2-3 ajo: yhä 900 s timeout, lopputila TÄSMÄLLEEN sama kuin E2-2 (deterministinen; etäisyys 7038 m,
+  nav 2/5, F-4 aspect 96) - muutos ei osu tähän vaiheeseen, jossa kiinniottokulma on suuri.
+  Tilanne 3/5 epäonnistumista (E2, E2-2, E2-3) - toistosäännön mukaan vaaditaan 5 ennen "rikki"-tuomiota.
+  → 2026-12-20 toistot siemenillä 11 ja 22: molemmat 900 s timeout (s=11: hull 64 %, nav 1/5;
+  s=22: hull 100 %, nav 2/5). Yhteensä 5/5 ei-onnistunutta -> toistosäännön mukaan E2 = RIKKI.
+  Yhteinen piirre kaikissa: loputon jahtaus 5-7 km:ssä, 4-5 vihollista elossa, ei MISSION OVERia.
+  Tämä on autopilotin AI-politiikan raja, ei tehtävädatan bugi - vaatii isomman AI-työn.
+  → 2026-12-20 reittivahti (route guard) lisätty: kaukaista (>6 km) vihollista ei jahdata, kun
+  reittipiste on kesken. Ensimmäinen versio käytti pelaajan omaa sulkeutumisnopeutta -> ei
+  vaikutusta (E2 s22, 11A s22: yhä timeout). Tarkennettu: ratkaisee VIHOLLISEN oma
+  sulkeutumisnopeus (<100 m/s = ei tule meitä kohti -> reitti). Testit vihreät.
+  → 2026-12-20 tarkennetun reittivahdin ajot (s=22): E2 = yhä timeout, TÄSMÄLLEEN sama lopputila;
+  11A = yhä timeout, nav 1/2, ei AWACS-spawnia. Johtopäätös: reittivahti ei riitä - yhteinen
+  juurisyy vaatii isomman AI-suunnittelun (esim. tehtävävaihetietoisuus), ei enää pieniä kikkailuja.
+  E2 = RIKKI (5/5), 11A = 4/5 ei-onnistunut (tarvitaan 1 ajo lisää tuomioon).
+  → 2026-12-20 KÄYTTÄJÄN TARKENNUS: autopilotti on vain testiväline, jonka pitää saada kaikki
+  lentotehtävät suoritettua ja haara­tarkastettua - ei taisteleva AI. Toteutettu "mission-first"
+  -suojavahti: reitin ollessa kesken vihollista jahdataan vain jos se on tehtävän maali, uhkaa
+  omaa konetta tai tulee itseään kohti (<2 km / sulkeutuu). Testit vihreät; ajot käynnissä.
+  [x] Kampanjan epäonnistumishaarojen tarkastus: uusi `--campaign_flight_timeout=S` (main.gd) -
+  lyhentää pakotetun epäonnistumisen odotuksen 180 s:sta; `campaign_auto` etenee sen jälkeen
+  epäonnistumislinjaa pitkin. Mahdollistaa haarojen läpikäynnin ilman pitkiä odotuksia.
+  → 2026-12-20 mission-first -ajot: MISN-11A s=22 = AWACS syntyy t=788.4 ja tuhoutuu t=828.4
+  (sama kuin ennen) -> Mission failed. 11A = 5/5 ei-onnistunut -> RIKKI toistosäännön mukaan.
+  Havainto: pelaaja poistui area 1:stä (SCENE_LEAVE sim 736.8) juuri ennen AWACSin syntymää
+  (t=729) - pelkkä reitin seuraaminen ei viivytä aluetta puolustamaan.
+  → 2026-12-20 JUURISYY LÖYTYI: ajoissa ei ollut `--ap_fire`-lippua, joten autopilotti EI AMPUNUT
+  lainkaan (18.12. tehty oletus). Loputon jahtaus selittyy sillä - se ei voinut tuhota maalia.
+  Uudet ajot E2 ja 11A `--ap_fire`-lipulla käynnissä. Lisäksi tykkitaisteluun: corner speed
+  (< 2,5 km: throttle 0,75 / AB vain < 165 m/s) ja irtautuminen vain kun nokka on kaukana
+  (ang > 0,5 rad) - testit vihreät.
+  → 2026-12-20 `--ap_fire`-ajot (s=22, speed=2, timeout 1800):
+  - E2: 900 s kohdalla vihollisia enää 1 elossa (aiemmin 4-5) - autopilotti ampui ne alas;
+    viimeinen F-4 lukittuna hp 20. Pitkä ajo käynnissä.
+  - 11A: "Defend sentry: reached" (reitti eteni!), mutta AWACS tuhoutui t=682.2 (47 s syntymästä)
+    -> Mission failed. Viholliset ehtivät tappaa sentryn nopeammin kuin autopilotti ehtii torjua.
+  → 2026-12-20 E2 pitkä ajo (speed=2, 3600 s sim = 1 h peliaikaa): EI yhä MISSION OVERia - timeout.
+  Lopputila: runko 30 %, 3 vihollista elossa, nav 2/5. Autopilotti tuhoaa osan mutta ei saa
+  tehtävää valmiiksi edes tunnissa. E2 = RIKKI (6+ ei-onnistumista). Lisäksi ohjuslauisun
+  kartio löysätty 0,35 -> 0,5 rad (hakupään hakuympyrä); testit vihreät.
+  → 2026-12-20 `--auto_loadout` (tehtävän mukaan paras kuorma, muut oletukset säilyvät):
+  E2 = nav 3/5 (paras tähän mennessä), runko 100 %, 1 vihollinen jäljellä, yhä timeout 3600 s.
+  11A = timeout, nav 1/2, ei AWACS-spawnia. Molemmat ajossa uudelleen speed=4 / timeout 3600.
+  → 2026-12-20 11A speed=4: AWACS syntyi t=1276.9 ja tuhoutui t=1308.7 (32 s) -> Mission failed.
+  Toistuva kuvio: sentry kuolee 30-47 s syntymästä kaikissa ajoissa, joissa se spawnaa.
+  11A = RIKKI toistosäännön mukaan (kaikki ajot ei-onnistuneita; osassa AWACSia ei edes tavoiteta).
+  → 2026-12-20 lopulliset ajot nykyisellä AI:lla (ap_fire + auto_loadout + speed 4): s=11:
+  AWACS t=768.1 tuhoutui t=816.8 (49 s); s=33: AWACS t=908.9 tuhoutui t=970.5 (62 s). Molemmat
+  Mission failed. Vahvistus: 11A ei onnistu nykyisellä lento-AI:lla - sentry tuhoutuu aina ennen
+  kuin autopilotti ehtii paikalle. Ainoa kehityssuunta: AI, joka jää puolustamaan sentryä.
+  → 2026-12-20 asetutkinta (käyttäjä): pisin ohjus = AMRAAM (AIM-120) 16 km (muut: AGM-65 10,
+  SA-2 9, SA-6 8, AIM-9 7). Kantama riittäisi periaatteessa, mutta pullonkaula on lukitus/paikalla
+  olo, ei kantama. Tehtäväkuvaus todistaa, että 11A on PUOLUSTUSTEHTÄVÄ (radio: "defend the
+  San Franciscan AWACS"; AWACS = saatettava), EI käsikirjoitettu häviö -> skriptiä ei muuteta.
+  Suojeluprioriteettia laajennettu (vihollinen < 8 km omasta koneesta), mutta ajo s=22 speed=4:
+  AWACS t=922.2 -> tuhoutui t=954.0 (32 s) -> Mission failed. Johtopäätös: tarvitaan escort/
+  guard-käyttäytyminen (pysy saatettavan lähellä), jotta ehtii torjua - ei enää pieniä muutoksia.
+  → 2026-12-20 escort/guard toteutettu (`_guarded_friendly`): uhatun oman koneen luo lennetään,
+  jos etäisyys > 4 km. Ajo s=22: guard toimi (8,2 -> 6,8 km AWACSin luo), AWACS säilyi t=1490 asti
+  (paras!) mutta tuhoutui silti. Syy: ilmaohjuslaukaisun kartio (0,5 rad) ei täyttynyt ajoissa.
+  Löysätty guard-tilassa 0,9 rad:iin (AMRAAM on fire-and-forget, 16 km). Uusi ajo: AWACS t=885.9
+  -> tuhoutui t=942.9 (57 s) -> Mission failed.
+  TILANNE: 11A ei vieläkään läpäistävissä AI:lla. AWACSin elinikä vaihtelee 30-60 s (kerran 1490 s).
+  Seuraava iso askel olisi AI, joka jää pysyvästi sentryn viereen (ei vain lennä sinne kerran) ja
+  priorisoi sen välittömät hyökkääjät. Kaikki muutokset testattu (0 vikaa) ja committoitu.
+  → 2026-12-20 guard4 (tarkennettu: vain skripti-kriittiset koneet, >1 skriptilohko): AWACS
+  spawn t=1623.5, tuhoutui t=1674.7 (51 s) -> Mission failed ("Defend sentry: reached").
+  Guard pitää AI:n lähellä (guard-hold-rivit), mutta vihollisia on liikaa/liian lähellä -
+  AWACS kuolee silti. 11A = RIKKI (kaikki ajot).
+  → 2026-12-20 E2 speed=4, timeout 3600: **SUCCESS** - MISSION OVER result=success "Landed at base."
+  (nav 5/5, runko 100 %, sim ~2316 s). E2 ON siis suoritettavissa: tarvitaan --ap_fire,
+  --auto_loadout ja riittävä sim-aika. Huom: sama siemen eri nopeudella (speed 2 vs 4) antoi eri
+  tuloksen -> nopeus vaikuttaa ajoon (ei täysin deterministinen nopeuden yli).
+  Toistot siemenillä 11 ja 33 käynnissä (3/5-sääntö: tarvitaan 3 onnistumista).
+  → 2026-12-20 toistot (speed=4): s=11 = timeout 14414 s (nav 5/5, runko 100 %, ei MISSION OVERia);
+  s=33 = timeout 14414 s, mutta `VMSET reg0=1` - skripti asetti onnistumisrekisterin lopussa, ja
+  ajo jatkui silti (mahd. aktiivinen reittitoiminto estää laskuun siirtymisen).
+  LOPPULUOKITUS E2: **OSITTAIN** - 1/3 onnistumista todistettuna (s=22), 2 ei-onnistunutta.
+  Ei "toimii" (vaatii 3) eikä enää täysin "rikki" (yksi todistettu läpäisy).
 
 - [x] 3D-ohjaamo laajennettu DOS-moduuleilla: ALT/KTS-analogimittarit, ICP/UFC-näyttö ja ANN-varoituspaneeli (`f16_3d_cockpit.gd`). `AnalogDial`-asteikko korjattu: kierto ala-vasemmalta huipun kautta ala-oikealle (aukko alhaalla) ja kello mahtuu viewporttiin. Testi kattaa uudet solmut + 9 framebufferia.
 - [x] Photo-ohjaamo: paneeliin aidot läpinäkyvät reiät (`gen_f16_panel.py` RGBA) ja live-mittarit upotettu paneelin TAAKSE (priority 60 < 100, syvyyskompensointi). Face–hole-ero 0,0 px (`game/tools/photo_layout_probe.gd`). HUD-lasi prioriteetilla 110 näkyy paneelin päällä (oli piilossa, max priority 127). Instrumenttieditori ei photo-tilassa ohita rei'itystä. `StoresDisplay`-laskurit eivät enää valu viewportin ulkopuolelle (oikealle tasaus ilman leveyttä).

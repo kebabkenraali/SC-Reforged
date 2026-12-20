@@ -1,7 +1,7 @@
 # PROJECT_STATUS_NOW
 
 **Päivä:** 20.12.2026
-**Build:** `6afb3be` + työpuun muutokset (2026-12-20)
+**Build:** `e2d9f87` + työpuun muutokset (2026-12-20)
 **Arviointitapa:** koodilukemat + `Aja_Testit.ps1` -ajot (headless). Visuaalista
 pelaamista ei voitu tehdä tässä ympäristössä, joten ulkonäköön liittyvät kohdat
 merkitään varovasti. Skaala: TOIMII / OSITTAIN / PUUTTUU / RIKKI.
@@ -75,6 +75,26 @@ Suurin yksittäinen puute ketjussa: **briefingin palkkio/bonus** (kohta 7).
   E2:n siemen 1234 ei pääty (pelaaja laskeutuu, 1 vihollinen jää eloon - lopetusehto avoin).
 - [OPEN] DOS-pariteetti: P0-matriisissa edelleen 0 PASS; MISN-1A lentää alkuperäisessä pelissä
   (DOSBox 0.74), mutta HUD-kysymyksiä 3a/3b/3c ei ole vielä todistettu.
+  [2026-12-20: 3a:lle on nyt DOS-todiste – HUD:n alarivi `000 HOME` oikeassa lennossa.]
 - [OPEN] Kysymysbatch @copilotille lähetetty 2026-12-16 09:16 (camp=0, jahtauksen lopetus,
   SAM/AAM-politiikka, laskeutumisen ylilento, tehtävämäärä) - vastaukset odottavat.
 - Dokumenttien ristiriita-auditointi: .opencode/reports/AUDITOINTI-2026-12-16.md.
+
+## Päivitys 2026-12-20 (DOSBox-X + autopilotti)
+
+- [VERIFIED] DOSBox-X-debuggerissa päästiin oikeaan lentoon (otsikko `STRIKE`), ja DGROUP
+  varmistettiin lennossa: `DS = SS = ES = 75E1`. `[0x322F] = 0x000A` luettiin lennossa
+  (`tmp/dos_oracle/MEMDUMP_322f_flight_20261220.txt`). `bpm 75e1:322f` laukesi (`00 -> 0A`),
+  mutta pysähdyspaikka oli protected-mode-koodia, ei DGROUP-kirjoitus → kirjoittajan
+  tunnistus vaatii HEAVYLOG-lokin. Yksityiskohdat: `docs/re/DOSBOX_X_DEBUGGER_SESSION_2026-12-19.md`.
+- [VERIFIED] Alkuperäisen HUD:n alarivi lennossa: `000 HOME` (screenshotit
+  `tmp/dos_oracle/shots/dbx_wp_1..6.png`) – todiste HUD-kysymykseen 3a.
+- [OBSERVED] A kerran = nousuanimaatio, A toisen kerran = waypoint-lento (käyttäjän havainto).
+- [OBSERVED] BW:n omistajuus: `mission_chain MISN-BW` – lohkot 2–3 ovat tehtävänlaajuisia;
+  `block_owners`: lohko 2 ← SCNE 1 `on_update`, lohko 3 ← ei viitettä = aito globaali.
+- [OBSERVED] 11A guard4-ajo: AWACS syntyi t=1623.5, tuhoutui t=1674.7 (51 s) → Mission failed
+  ("Defend sentry: reached"). Guard pitää AI:n lähellä, mutta AWACS kuolee silti → 11A = RIKKI.
+- [OBSERVED] E2 speed=4: yksi SUCCESS (s22, nav 5/5, laskeutui), kaksi aikakatkaisua
+  (s11, s33) → OSITTAIN.
+- [VERIFIED] Testisarja vihreä: `Aja_Testit.ps1 -CampaignSweep` 2026-12-20 – kaikki
+  yksikkötestit OK, loppulähestyminen incomplete (odotettu), täysi MISN-1A success.
