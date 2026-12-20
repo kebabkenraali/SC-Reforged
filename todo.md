@@ -489,6 +489,10 @@ tarkistettu ajamalla (ei pelkkiä väitteitä).
   → 2026-12-20 11A speed=4: AWACS syntyi t=1276.9 ja tuhoutui t=1308.7 (32 s) -> Mission failed.
   Toistuva kuvio: sentry kuolee 30-47 s syntymästä kaikissa ajoissa, joissa se spawnaa.
   11A = RIKKI toistosäännön mukaan (kaikki ajot ei-onnistuneita; osassa AWACSia ei edes tavoiteta).
+  → 2026-12-20 lopulliset ajot nykyisellä AI:lla (ap_fire + auto_loadout + speed 4): s=11:
+  AWACS t=768.1 tuhoutui t=816.8 (49 s); s=33: AWACS t=908.9 tuhoutui t=970.5 (62 s). Molemmat
+  Mission failed. Vahvistus: 11A ei onnistu nykyisellä lento-AI:lla - sentry tuhoutuu aina ennen
+  kuin autopilotti ehtii paikalle. Ainoa kehityssuunta: AI, joka jää puolustamaan sentryä.
   → 2026-12-20 E2 speed=4, timeout 3600: **SUCCESS** - MISSION OVER result=success "Landed at base."
   (nav 5/5, runko 100 %, sim ~2316 s). E2 ON siis suoritettavissa: tarvitaan --ap_fire,
   --auto_loadout ja riittävä sim-aika. Huom: sama siemen eri nopeudella (speed 2 vs 4) antoi eri
