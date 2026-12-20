@@ -74,8 +74,10 @@ Suurin yksittäinen puute ketjussa: **briefingin palkkio/bonus** (kohta 7).
 - [OBSERVANCE] E2/E3/11A-skriptiepäonnistumiset luokiteltu (MISSION_PLAYABLE §26-27);
   E2:n siemen 1234 ei pääty (pelaaja laskeutuu, 1 vihollinen jää eloon - lopetusehto avoin).
 - [OPEN] DOS-pariteetti: P0-matriisissa edelleen 0 PASS; MISN-1A lentää alkuperäisessä pelissä
-  (DOSBox 0.74), mutta HUD-kysymyksiä 3a/3b/3c ei ole vielä todistettu.
-  [2026-12-20: 3a:lle on nyt DOS-todiste – HUD:n alarivi `000 HOME` oikeassa lennossa.]
+  (DOSBox 0.74), mutta DOS-oracle-kysymyksiä 3a/3b/3c ei ole vielä todistettu (määritelmä:
+  ks. AUDITOINTI-2026-12-16 - 3a saapumisehto, 3b laskukohta, 3c debrief-rekisterit;
+  PROJEKTIARVIO tulkitsee 3a:n NAV-laskuriksi, joten numerointi on ristiriitainen).
+  [2026-12-20: HUD:n NAV-rivi luettu DOS-ajosta (`000 HOME`); se ei yksinään ratkaise 3a:ta.]
 - [OPEN] Kysymysbatch @copilotille lähetetty 2026-12-16 09:16 (camp=0, jahtauksen lopetus,
   SAM/AAM-politiikka, laskeutumisen ylilento, tehtävämäärä) - vastaukset odottavat.
 - Dokumenttien ristiriita-auditointi: .opencode/reports/AUDITOINTI-2026-12-16.md.
@@ -88,7 +90,8 @@ Suurin yksittäinen puute ketjussa: **briefingin palkkio/bonus** (kohta 7).
   mutta pysähdyspaikka oli protected-mode-koodia, ei DGROUP-kirjoitus → kirjoittajan
   tunnistus vaatii HEAVYLOG-lokin. Yksityiskohdat: `docs/re/DOSBOX_X_DEBUGGER_SESSION_2026-12-19.md`.
 - [VERIFIED] Alkuperäisen HUD:n alarivi lennossa: `000 HOME` (screenshotit
-  `tmp/dos_oracle/shots/dbx_wp_1..6.png`) – todiste HUD-kysymykseen 3a.
+  `tmp/dos_oracle/shots/dbx_wp_1..6.png`) – HUD:n NAV-rivi luettu DOS-ajosta.
+  HUOM: 3a = saapumisehto (AREA vs etäisyys, AUDITOINTI-2026-12-16), joten 3a on yhä OPEN.
 - [OBSERVED] A kerran = nousuanimaatio, A toisen kerran = waypoint-lento (käyttäjän havainto).
 - [OBSERVED] BW:n omistajuus: `mission_chain MISN-BW` – lohkot 2–3 ovat tehtävänlaajuisia;
   `block_owners`: lohko 2 ← SCNE 1 `on_update`, lohko 3 ← ei viitettä = aito globaali.
@@ -96,5 +99,8 @@ Suurin yksittäinen puute ketjussa: **briefingin palkkio/bonus** (kohta 7).
   ("Defend sentry: reached"). Guard pitää AI:n lähellä, mutta AWACS kuolee silti → 11A = RIKKI.
 - [OBSERVED] E2 speed=4: yksi SUCCESS (s22, nav 5/5, laskeutui), kaksi aikakatkaisua
   (s11, s33) → OSITTAIN.
-- [VERIFIED] Testisarja vihreä: `Aja_Testit.ps1 -CampaignSweep` 2026-12-20 – kaikki
-  yksikkötestit OK, loppulähestyminen incomplete (odotettu), täysi MISN-1A success.
+- [VERIFIED] Testisarja vihreä 2026-12-20 (`Aja_Testit.ps1 -Taydet 3`): kaikki
+  yksikkötestit OK, loppulähestyminen incomplete (odotettu), täysi MISN-1A 3/3 success.
+- [FIXED] Guard-aikarajaus: MISN-1A:ssa autopilotti vartioi F-16desiä 1500+ s (etäisyys
+  kasvoi 5 -> 16 km, nav 2/4, timeout) - 1/3 lennoista läpi. `_guarded_friendly` rajaa nyt
+  yhden guard-jakson 120 sekuntiin + 240 s taukoon reitille -> 3/3 success (runko 100 %).

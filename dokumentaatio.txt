@@ -23093,8 +23093,10 @@ tai kokeile näppäimistöä.
 - Oikea lentotila saavutettiin DOSBox-X:ssä (ikkunan otsikko `STRIKE`, ei
   `OPTTEST`): `A` = automaattinen lentoonlähtö, `A` uudelleen = lento
   ensimmäiselle waypointille.
-- **3a-todiste**: HUD:n alarivi näytti lennon aikana `000 HOME`
+- **HUD-havainto**: HUD:n alarivi näytti lennon aikana `000 HOME`
   (kaappaukset `tmp/dos_oracle/shots/dbx_wp_1.png` ... `dbx_wp_6.png`).
+  HUOM: tämä ei ratkaise 3a:ta – 3a on saapumisehto (AREA vs etäisyys),
+  ks. AUDITOINTI-2026-12-16.
 - **Rajoite**: `ACCEPT`-tyyppiset vahvistusnapit eivät ota synteettistä
   hiiriklikkausta vastaan (samat klikkaukset toimivat BACKUP/CANCEL-nappeihin);
   käyttäjän oikea klikkaus toimii. Tämä on kirjattava jokaiseen sessioon.
@@ -23115,6 +23117,17 @@ tai kokeile näppäimistöä.
   vielä ole. Vanhat `tmp/dos_oracle/LOGCPU.TXT` (16.12.) ja `LOGCPU_new.txt`
   ovat edellisistä istunnoista. Heavylog jätettiin päälle seuraavaa
   sulkemisanalyysia varten.
+- → 2026-12-20 myöhemmin: heavylog kytkettiin päälle ja vahvistettiin konsolista
+  ("Heavy cpu logging on."), mutta lokia ei silti kirjoittunut:
+  - ensimmäisellä yrityksellä levy C täyttyi (0 GB vapaata) kesken ajon;
+  - toisella yrityksellä heavylog ehti päälle, mutta konsoli ei enää ottanut
+    komentoja vastaan pelin pyöriessä eikä DOSBox-X:n sulkemishetkellä
+    heavylogin tila ollut varma.
+  Heavylog kytkettiin lopuksi pois päältä ("Heavy cpu logging off") ennen
+  hallittua sulkemista. LOGCPU.TXT ei ole syntynyt kummastakaan ajosta.
+  Oikea resepti seuraavaan: keskeytä (Alt+Pause) → ESC → `heavylog` →
+  varmista "Heavy cpu logging on." → anna pelin lentää hetki → sulje DOSBox-X
+  koskematta heavylogin tilaan uudelleen.
 - Seuraava varma keino kirjoittajan tunnistamiseen: anna pelin pyöriä
   HEAVYLOG päällä, sulje DOSBox-X, ja greppaa LOGCPU.TXT:stä DGROUP-siirtymän
   kirjoitukset.
@@ -42888,7 +42901,7 @@ FILE: PROJECT_STATUS_NOW.md
 # PROJECT_STATUS_NOW
 
 **Päivä:** 20.12.2026
-**Build:** `6afb3be` + työpuun muutokset (2026-12-20)
+**Build:** `e2d9f87` + työpuun muutokset (2026-12-20)
 **Arviointitapa:** koodilukemat + `Aja_Testit.ps1` -ajot (headless). Visuaalista
 pelaamista ei voitu tehdä tässä ympäristössä, joten ulkonäköön liittyvät kohdat
 merkitään varovasti. Skaala: TOIMII / OSITTAIN / PUUTTUU / RIKKI.
@@ -42961,10 +42974,36 @@ Suurin yksittäinen puute ketjussa: **briefingin palkkio/bonus** (kohta 7).
 - [OBSERVANCE] E2/E3/11A-skriptiepäonnistumiset luokiteltu (MISSION_PLAYABLE §26-27);
   E2:n siemen 1234 ei pääty (pelaaja laskeutuu, 1 vihollinen jää eloon - lopetusehto avoin).
 - [OPEN] DOS-pariteetti: P0-matriisissa edelleen 0 PASS; MISN-1A lentää alkuperäisessä pelissä
-  (DOSBox 0.74), mutta HUD-kysymyksiä 3a/3b/3c ei ole vielä todistettu.
+  (DOSBox 0.74), mutta DOS-oracle-kysymyksiä 3a/3b/3c ei ole vielä todistettu (määritelmä:
+  ks. AUDITOINTI-2026-12-16 - 3a saapumisehto, 3b laskukohta, 3c debrief-rekisterit;
+  PROJEKTIARVIO tulkitsee 3a:n NAV-laskuriksi, joten numerointi on ristiriitainen).
+  [2026-12-20: HUD:n NAV-rivi luettu DOS-ajosta (`000 HOME`); se ei yksinään ratkaise 3a:ta.]
 - [OPEN] Kysymysbatch @copilotille lähetetty 2026-12-16 09:16 (camp=0, jahtauksen lopetus,
   SAM/AAM-politiikka, laskeutumisen ylilento, tehtävämäärä) - vastaukset odottavat.
 - Dokumenttien ristiriita-auditointi: .opencode/reports/AUDITOINTI-2026-12-16.md.
+
+## Päivitys 2026-12-20 (DOSBox-X + autopilotti)
+
+- [VERIFIED] DOSBox-X-debuggerissa päästiin oikeaan lentoon (otsikko `STRIKE`), ja DGROUP
+  varmistettiin lennossa: `DS = SS = ES = 75E1`. `[0x322F] = 0x000A` luettiin lennossa
+  (`tmp/dos_oracle/MEMDUMP_322f_flight_20261220.txt`). `bpm 75e1:322f` laukesi (`00 -> 0A`),
+  mutta pysähdyspaikka oli protected-mode-koodia, ei DGROUP-kirjoitus → kirjoittajan
+  tunnistus vaatii HEAVYLOG-lokin. Yksityiskohdat: `docs/re/DOSBOX_X_DEBUGGER_SESSION_2026-12-19.md`.
+- [VERIFIED] Alkuperäisen HUD:n alarivi lennossa: `000 HOME` (screenshotit
+  `tmp/dos_oracle/shots/dbx_wp_1..6.png`) – HUD:n NAV-rivi luettu DOS-ajosta.
+  HUOM: 3a = saapumisehto (AREA vs etäisyys, AUDITOINTI-2026-12-16), joten 3a on yhä OPEN.
+- [OBSERVED] A kerran = nousuanimaatio, A toisen kerran = waypoint-lento (käyttäjän havainto).
+- [OBSERVED] BW:n omistajuus: `mission_chain MISN-BW` – lohkot 2–3 ovat tehtävänlaajuisia;
+  `block_owners`: lohko 2 ← SCNE 1 `on_update`, lohko 3 ← ei viitettä = aito globaali.
+- [OBSERVED] 11A guard4-ajo: AWACS syntyi t=1623.5, tuhoutui t=1674.7 (51 s) → Mission failed
+  ("Defend sentry: reached"). Guard pitää AI:n lähellä, mutta AWACS kuolee silti → 11A = RIKKI.
+- [OBSERVED] E2 speed=4: yksi SUCCESS (s22, nav 5/5, laskeutui), kaksi aikakatkaisua
+  (s11, s33) → OSITTAIN.
+- [VERIFIED] Testisarja vihreä 2026-12-20 (`Aja_Testit.ps1 -Taydet 3`): kaikki
+  yksikkötestit OK, loppulähestyminen incomplete (odotettu), täysi MISN-1A 3/3 success.
+- [FIXED] Guard-aikarajaus: MISN-1A:ssa autopilotti vartioi F-16desiä 1500+ s (etäisyys
+  kasvoi 5 -> 16 km, nav 2/4, timeout) - 1/3 lennoista läpi. `_guarded_friendly` rajaa nyt
+  yhden guard-jakson 120 sekuntiin + 240 s taukoon reitille -> 3/3 success (runko 100 %).
 
 ======================================================================
 FILE: README.md
@@ -43890,6 +43929,11 @@ docs/PROG_VM.md, tmp/repeatability/summary.csv.
   ("ERROR MISC: EMS:VCPI Call de09 not supported"); SCCD:n patch 0x1B9B (je->jmp) ohittaa tarkistuksen.
   Debuggerin kautta vahvistettiin DGROUP DS=75E1 ja [0x322F]=0x000A. Yksityiskohdat:
   docs/re/DOSBOX_X_DEBUGGER_SESSION_2026-12-19.md. 3a/3b/3c yhä OPEN (HUD-kaappaukset puuttuvat).
+  → 2026-12-20 [OBSERVED]: oikea lento saavutettiin DOSBox-X:ssä (A = nousu, A uudelleen =
+  waypoint-lento, otsikko STRIKE). HUD:n alarivi lennossa: `000 HOME` (kaappaukset
+  tmp/dos_oracle/shots/dbx_wp_1..6.png) → HUD:n NAV-rivi luettu DOS-ajosta. HUOM: 3a =
+  saapumisehto (AREA vs etäisyys), ei HUD-rivi → 3a yhä OPEN. DGROUP varmistettiin lennossa
+  DS=SS=ES=75E1; [0x322F]=0x000A (MEMDUMP_322f_flight_20261220.txt). 3b/3c yhä OPEN.
   → 2026-12-16 OSA 2: DOSBoxin SISÄINEN Ctrl+F5-kaappaus toimii ja antaa pikselintarkan, luettavan
   320x200-kuvan (tmp/dos_oracle/captures/, käsitellyt tmp/dos_oracle/evidence2/) - "HUD ei luettavissa"
   on ratkaistu menetelmän osalta. Lentoa ei kuitenkaan tavoitettu: MENU->OPTTEST onnistui hiirellä,
@@ -43937,6 +43981,11 @@ docs/PROG_VM.md, tmp/repeatability/summary.csv.
   (DGROUP DS=75E1, memdump 75E1:322F). Muistipiste (bpm) laukesi arvomuutokseen 00->0A, mutta
   pysähdys osui ajastin-ISR:ään (CS:IP 2C43:025E), joten kirjoittaja on yhä OPEN. Arvo 0x000A ei
   suoraan vastaa muotoa 0x10000/jakaja -> merkitys OPEN, vaatii toistokokeen.
+  → 2026-12-20 [OBSERVED]: toisto oikeassa lennossa - bpm 75e1:322f laukesi (00->0A), pysähdys
+  CS:IP=38CB:0588 = 32-bittistä protected-mode-koodia (ei DGROUP-kirjoitus) -> BPM:n pysähdyspaikka
+  epäluotettava. Kirjoittaja ratkeaa vain HEAVYLOG-CPU-lokista (DOSBox-X kirjoittaa sen
+  sulkeutuessa). Yritykset 2026-12-20: heavylog vahvistettiin konsolista, mutta lokia ei kirjoittunut
+  (levy täyttyi / tila epäselvä suljettaessa) - seuraava yritys puhtaalla reseptillä.
 - [ ] Manuaalinen ihmislento MISN-1A:sta debriefiin (ikkunallinen, ei autopilottia): käyttäjä testaa 2026-12-15;
   todiste: MISSION OVER -rivi, debrief-kuvakaappaus, kunto-%.
 - [ ] Matriisin toistokynnys: montako ajoa per tehtävä ennen "toimii"/"rikki"-päätöstä - @copilotin
@@ -44230,6 +44279,10 @@ tarkistettu ajamalla (ei pelkkiä väitteitä).
   spawn t=1623.5, tuhoutui t=1674.7 (51 s) -> Mission failed ("Defend sentry: reached").
   Guard pitää AI:n lähellä (guard-hold-rivit), mutta vihollisia on liikaa/liian lähellä -
   AWACS kuolee silti. 11A = RIKKI (kaikki ajot).
+  → 2026-12-20 guard-aikarajaus: MISN-1A:n 3 lentoa jäi jumiin guardiin (F-16des "vartiointi"
+  1500+ s, etäisyys kasvoi 5 -> 16 km, nav 2/4, timeout) - 1/3 läpi. Korjaus
+  `_guarded_friendly`: yksi guard-jakso enintään 120 s, sitten 240 s tauko reitille.
+  Uusi ajo: 3/3 onnistui (runko 100 %), yksikkötestit 0 vikaa.
   → 2026-12-20 E2 speed=4, timeout 3600: **SUCCESS** - MISSION OVER result=success "Landed at base."
   (nav 5/5, runko 100 %, sim ~2316 s). E2 ON siis suoritettavissa: tarvitaan --ap_fire,
   --auto_loadout ja riittävä sim-aika. Huom: sama siemen eri nopeudella (speed 2 vs 4) antoi eri
