@@ -458,6 +458,17 @@ tarkistettu ajamalla (ei pelkkiä väitteitä).
   11A = yhä timeout, nav 1/2, ei AWACS-spawnia. Johtopäätös: reittivahti ei riitä - yhteinen
   juurisyy vaatii isomman AI-suunnittelun (esim. tehtävävaihetietoisuus), ei enää pieniä kikkailuja.
   E2 = RIKKI (5/5), 11A = 4/5 ei-onnistunut (tarvitaan 1 ajo lisää tuomioon).
+  → 2026-12-20 KÄYTTÄJÄN TARKENNUS: autopilotti on vain testiväline, jonka pitää saada kaikki
+  lentotehtävät suoritettua ja haara­tarkastettua - ei taisteleva AI. Toteutettu "mission-first"
+  -suojavahti: reitin ollessa kesken vihollista jahdataan vain jos se on tehtävän maali, uhkaa
+  omaa konetta tai tulee itseään kohti (<2 km / sulkeutuu). Testit vihreät; ajot käynnissä.
+  [x] Kampanjan epäonnistumishaarojen tarkastus: uusi `--campaign_flight_timeout=S` (main.gd) -
+  lyhentää pakotetun epäonnistumisen odotuksen 180 s:sta; `campaign_auto` etenee sen jälkeen
+  epäonnistumislinjaa pitkin. Mahdollistaa haarojen läpikäynnin ilman pitkiä odotuksia.
+  → 2026-12-20 mission-first -ajot: MISN-11A s=22 = AWACS syntyy t=788.4 ja tuhoutuu t=828.4
+  (sama kuin ennen) -> Mission failed. 11A = 5/5 ei-onnistunut -> RIKKI toistosäännön mukaan.
+  Havainto: pelaaja poistui area 1:stä (SCENE_LEAVE sim 736.8) juuri ennen AWACSin syntymää
+  (t=729) - pelkkä reitin seuraaminen ei viivytä aluetta puolustamaan.
 
 - [x] 3D-ohjaamo laajennettu DOS-moduuleilla: ALT/KTS-analogimittarit, ICP/UFC-näyttö ja ANN-varoituspaneeli (`f16_3d_cockpit.gd`). `AnalogDial`-asteikko korjattu: kierto ala-vasemmalta huipun kautta ala-oikealle (aukko alhaalla) ja kello mahtuu viewporttiin. Testi kattaa uudet solmut + 9 framebufferia.
 - [x] Photo-ohjaamo: paneeliin aidot läpinäkyvät reiät (`gen_f16_panel.py` RGBA) ja live-mittarit upotettu paneelin TAAKSE (priority 60 < 100, syvyyskompensointi). Face–hole-ero 0,0 px (`game/tools/photo_layout_probe.gd`). HUD-lasi prioriteetilla 110 näkyy paneelin päällä (oli piilossa, max priority 127). Instrumenttieditori ei photo-tilassa ohita rei'itystä. `StoresDisplay`-laskurit eivät enää valu viewportin ulkopuolelle (oikealle tasaus ilman leveyttä).

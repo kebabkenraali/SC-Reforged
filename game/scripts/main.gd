@@ -6,6 +6,8 @@
 ##   --auto=campaign (new) | --auto=continue  --tactical (play Tactical Operations / GAMEFLO2.IFF)
 ##   --campaign_auto: unattended campaign: auto-click base screens, fly every
 ##     mission with --autopilot and advance through all stages (headless).
+##     --campaign_flight_timeout=S forces a failed result after S seconds
+##     (default 180) - use a short value to reach failure-branch lines.
 ##     Add "-- --demo" (or --auto) as USER args: conversations only advance by
 ##     themselves in demo/auto mode, otherwise the run idles in the base.
 ##   --conv=N (play conversation N)  --story=N (cut-scene MIDn)  --shot_scene=N (establishing shot N)  --transport=N
@@ -859,9 +861,11 @@ func _headless_tick() -> void:
 		elif f == null:
 			_campaign_flight_start_ms = 0
 		if f != null and not f.mission_over and _campaign_flight_start_ms > 0 \
-				and now - _campaign_flight_start_ms > 180000:
+				and now - _campaign_flight_start_ms > int(float(args.get("campaign_flight_timeout", "180")) * 1000.0):
 			# A mission the autopilot cannot finish must not block the whole
 			# campaign run: force a failed result so stage progression continues.
+			# --campaign_flight_timeout=S shortens the wait: a deliberately
+			# forced failure is how the failure-branch lines are reached.
 			print("HEADLESS: CAMPAIGN FLIGHT TIMEOUT stage=%d - forcing failed" % campaign.stage)
 			f.set_meta("hl_reported", true)
 			get_tree().paused = false
