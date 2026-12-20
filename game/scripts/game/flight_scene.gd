@@ -2898,6 +2898,10 @@ func _autopilot() -> void:
 	_ap_debug += " aspect=%.0f pipper=%.0f gun=%s lock=%s hp=%.0f mslcd=%.1f stores=%s" % [
 		rad_to_deg(ang), rad_to_deg(ang_pipper), in_gun_range, player_lock == best,
 		best.health, player.missile_cooldown, player.missiles]
+	# While guarding a threatened friendly, launch earlier: the AMRAAM is
+	# fire-and-forget with 16 km reach, so a wider cone is justified to save
+	# the sentry (11A: the AI closed from 8 km but the AWACS died first).
+	var defend_launch: bool = guarded != null and dist < radar_range
 	if ap_fire:
 		if in_gun_range and player.can_fire():
 			player.consume_round(0.033)
@@ -2905,7 +2909,7 @@ func _autopilot() -> void:
 		# Missiles: only when outside effective gun range and the target is in
 		# aspect. 0.5 rad (~29 deg) matches the seeker's acquisition cone; 0.35
 		# kept a locked bandit at 21 deg unengaged (E2 s=22).
-		elif not in_gun_range and best.health > 20.0 and ang < 0.5 \
+		elif not in_gun_range and best.health > 20.0 and (ang < 0.5 or (defend_launch and ang < 0.9)) \
 				and (heat_available or radar_available) and player.missile_cooldown <= 0.0:
 			player_lock = best
 			player.missile_cooldown = 12.0
