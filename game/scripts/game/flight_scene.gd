@@ -2650,11 +2650,12 @@ func _autopilot() -> void:
 				return
 	# Escort/guard (2026-12-20): a protected own-side aircraft under threat IS
 	# the mission. Stay with it instead of racing past - 11A's AWACS is killed
-	# 30-60 s after spawn whenever the player is elsewhere.
+	# 30-60 s after spawn whenever the player is elsewhere. Persistent: keep
+	# station beside it while it is threatened, not one pass and away.
 	var guarded = _guarded_friendly()
 	if guarded != null:
 		var d_guard: float = guarded.global_position.distance_to(player.global_position)
-		if d_guard > 4000.0:
+		if d_guard > 3500.0:
 			var guard_aim: Vector3 = guarded.global_position + guarded.velocity * 2.0
 			if terrain:
 				guard_aim.y = maxf(guard_aim.y, terrain.height_at(guard_aim.x, guard_aim.z) + 400.0)
@@ -2707,9 +2708,25 @@ func _autopilot() -> void:
 		var bandit_closure: float = -best.velocity.dot(to_r)
 		if bandit_closure < 100.0 and best.global_position.distance_to(player.global_position) > 2000.0:
 			best = null
+	# Persistent guard: do not be dragged away from the protected aircraft.
+	if best != null and guarded != null \
+			and best.global_position.distance_to(guarded.global_position) > 8000.0:
+		best = null
 	if best == null:
 		_ap_fight_t0 = -1.0
 		_ap_fight_start_dist = 0.0
+		if guarded != null:
+			# On station: hold an orbit beside the protected aircraft and keep
+			# its attackers covered instead of leaving for the route.
+			var hold: Vector3 = guarded.global_position + Vector3(2500.0, 400.0, 0.0)
+			if terrain:
+				hold.y = maxf(hold.y, terrain.height_at(hold.x, hold.z) + 500.0)
+			player.steer_towards(hold, 0.6, 300.0, AUTOPILOT_ROUTE_BANK_LIMIT)
+			player.throttle = 0.9
+			player.afterburner = false
+			_ap_debug += " guard-hold %s dist=%.0f" % [guarded.display_name,
+				guarded.global_position.distance_to(player.global_position)]
+			return
 		# Nothing in the air: ground targets if any, otherwise fly the route
 		# (scene ships only appear when the route reaches their area).
 		if ground_target != null and nav_index < waypoints.size() \
