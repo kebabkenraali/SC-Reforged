@@ -2740,7 +2740,7 @@ func _autopilot() -> void:
 	# energy and a usable aspect; otherwise extend again, and after three
 	# fruitless extensions leave the fight for ground work / the route /
 	# landing instead of circling for ever (E2 s=1234 ran 900 s).
-	if not defend and dist <= 2500.0 and player_lock != best \
+	if not defend and dist <= 2500.0 and player_lock != best and ang > 0.5 \
 			and _sim_time - _ap_fight_t0 > 90.0 and _sim_time > _ap_extend_until:
 		var to_us: Vector3 = (player.global_position - best.global_position).normalized()
 		var aspect_deg: float = rad_to_deg(best.global_transform.basis.z.dot(to_us))
@@ -2831,8 +2831,14 @@ func _autopilot() -> void:
 				aim.y = player.global_position.y
 	player.steer_towards(aim, lerpf(0.05, 1.0, clampf((player.speed() - 120.0) / 110.0, 0.0, 1.0)),
 		300.0, AUTOPILOT_COMBAT_BANK_LIMIT)
-	player.throttle = 1.0
-	player.afterburner = player.speed() < 250.0 and dist > 1500.0
+	# Gun fight: hold corner speed for the tightest turn (radius = v^2/(g*n)).
+	# Full afterburner widens the turn and the nose never catches the pipper.
+	if dist < 2500.0 and player_lock != best:
+		player.throttle = 0.75 if player.speed() > 200.0 else 1.0
+		player.afterburner = player.speed() < 165.0
+	else:
+		player.throttle = 1.0
+		player.afterburner = player.speed() < 250.0 and dist > 1500.0
 	# Cannon "IN RNG" pass: inside 1 NM with the nose on the pipper
 	# (manual: the 20mm Vulcan fires 30 shells/s).
 	var pipper: Vector3 = best.global_position + best.velocity * (dist / 1050.0)

@@ -469,6 +469,11 @@ tarkistettu ajamalla (ei pelkkiä väitteitä).
   (sama kuin ennen) -> Mission failed. 11A = 5/5 ei-onnistunut -> RIKKI toistosäännön mukaan.
   Havainto: pelaaja poistui area 1:stä (SCENE_LEAVE sim 736.8) juuri ennen AWACSin syntymää
   (t=729) - pelkkä reitin seuraaminen ei viivytä aluetta puolustamaan.
+  → 2026-12-20 JUURISYY LÖYTYI: ajoissa ei ollut `--ap_fire`-lippua, joten autopilotti EI AMPUNUT
+  lainkaan (18.12. tehty oletus). Loputon jahtaus selittyy sillä - se ei voinut tuhota maalia.
+  Uudet ajot E2 ja 11A `--ap_fire`-lipulla käynnissä. Lisäksi tykkitaisteluun: corner speed
+  (< 2,5 km: throttle 0,75 / AB vain < 165 m/s) ja irtautuminen vain kun nokka on kaukana
+  (ang > 0,5 rad) - testit vihreät.
 
 - [x] 3D-ohjaamo laajennettu DOS-moduuleilla: ALT/KTS-analogimittarit, ICP/UFC-näyttö ja ANN-varoituspaneeli (`f16_3d_cockpit.gd`). `AnalogDial`-asteikko korjattu: kierto ala-vasemmalta huipun kautta ala-oikealle (aukko alhaalla) ja kello mahtuu viewporttiin. Testi kattaa uudet solmut + 9 framebufferia.
 - [x] Photo-ohjaamo: paneeliin aidot läpinäkyvät reiät (`gen_f16_panel.py` RGBA) ja live-mittarit upotettu paneelin TAAKSE (priority 60 < 100, syvyyskompensointi). Face–hole-ero 0,0 px (`game/tools/photo_layout_probe.gd`). HUD-lasi prioriteetilla 110 näkyy paneelin päällä (oli piilossa, max priority 127). Instrumenttieditori ei photo-tilassa ohita rei'itystä. `StoresDisplay`-laskurit eivät enää valu viewportin ulkopuolelle (oikealle tasaus ilman leveyttä).
