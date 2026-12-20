@@ -176,7 +176,8 @@ docs/PROG_VM.md, tmp/repeatability/summary.csv.
   docs/re/DOSBOX_X_DEBUGGER_SESSION_2026-12-19.md. 3a/3b/3c yhä OPEN (HUD-kaappaukset puuttuvat).
   → 2026-12-20 [OBSERVED]: oikea lento saavutettiin DOSBox-X:ssä (A = nousu, A uudelleen =
   waypoint-lento, otsikko STRIKE). HUD:n alarivi lennossa: `000 HOME` (kaappaukset
-  tmp/dos_oracle/shots/dbx_wp_1..6.png) → 3a:lle DOS-todiste. DGROUP varmistettiin lennossa
+  tmp/dos_oracle/shots/dbx_wp_1..6.png) → HUD:n NAV-rivi luettu DOS-ajosta. HUOM: 3a =
+  saapumisehto (AREA vs etäisyys), ei HUD-rivi → 3a yhä OPEN. DGROUP varmistettiin lennossa
   DS=SS=ES=75E1; [0x322F]=0x000A (MEMDUMP_322f_flight_20261220.txt). 3b/3c yhä OPEN.
   → 2026-12-16 OSA 2: DOSBoxin SISÄINEN Ctrl+F5-kaappaus toimii ja antaa pikselintarkan, luettavan
   320x200-kuvan (tmp/dos_oracle/captures/, käsitellyt tmp/dos_oracle/evidence2/) - "HUD ei luettavissa"
@@ -523,6 +524,10 @@ tarkistettu ajamalla (ei pelkkiä väitteitä).
   spawn t=1623.5, tuhoutui t=1674.7 (51 s) -> Mission failed ("Defend sentry: reached").
   Guard pitää AI:n lähellä (guard-hold-rivit), mutta vihollisia on liikaa/liian lähellä -
   AWACS kuolee silti. 11A = RIKKI (kaikki ajot).
+  → 2026-12-20 guard-aikarajaus: MISN-1A:n 3 lentoa jäi jumiin guardiin (F-16des "vartiointi"
+  1500+ s, etäisyys kasvoi 5 -> 16 km, nav 2/4, timeout) - 1/3 läpi. Korjaus
+  `_guarded_friendly`: yksi guard-jakso enintään 120 s, sitten 240 s tauko reitille.
+  Uusi ajo: 3/3 onnistui (runko 100 %), yksikkötestit 0 vikaa.
   → 2026-12-20 E2 speed=4, timeout 3600: **SUCCESS** - MISSION OVER result=success "Landed at base."
   (nav 5/5, runko 100 %, sim ~2316 s). E2 ON siis suoritettavissa: tarvitaan --ap_fire,
   --auto_loadout ja riittävä sim-aika. Huom: sama siemen eri nopeudella (speed 2 vs 4) antoi eri

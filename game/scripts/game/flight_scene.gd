@@ -2939,6 +2939,13 @@ func _autopilot() -> void:
 ## start/AI/destroyed) - a plain wingman must not pin the autopilot for ever
 ## (guard-hold F-15 for 14 000 s kept the route at 0/2).
 func _guarded_friendly():
+	# Time-boxed (2026-12-20): a protected aircraft that stays "threatened"
+	# for ever must not pin the autopilot. MISN-1A: the guarded F-16des flew
+	# away to 16 km while nav stayed 2/4 for 5000 sim seconds and the flight
+	# timed out. One episode may last 120 s; after that the route gets a
+	# 240 s turn before the same aircraft can be guarded again.
+	if _sim_time < _ap_guard_cool:
+		return null
 	var best = null
 	var best_d := 1e9
 	for a in allies:
@@ -2957,6 +2964,15 @@ func _guarded_friendly():
 			if d < best_d:
 				best_d = d
 				best = a
+	if best == null:
+		_ap_guard_until = 0.0
+		return null
+	if _ap_guard_until <= 0.0:
+		_ap_guard_until = _sim_time + 120.0
+	elif _sim_time > _ap_guard_until:
+		_ap_guard_until = 0.0
+		_ap_guard_cool = _sim_time + 240.0
+		return null
 	return best
 
 
@@ -3030,6 +3046,8 @@ var _ap_egress := false       # AGM lock lost close-in: climbing away until re-a
 var _ap_extend_until := 0.0    # air chase disengaged until this sim time (re-engage)
 var _ap_extend_count := 0     # fruitless extensions in this chase (3 -> leave the fight)
 var _ap_route_priority_until := 0.0  # after a break-off the route outranks far bandits
+var _ap_guard_until := 0.0    # one guard episode is time-boxed - the route must progress
+var _ap_guard_cool := 0.0     # after a long guard the route gets a turn before guarding again
 var _ap_agm_lock_timeout := 0.0  # sim time when AGM mode was entered without a lock
 var _thr_cross_logged := false  # runway threshold crossing printed once
 
