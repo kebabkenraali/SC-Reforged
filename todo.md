@@ -500,6 +500,14 @@ tarkistettu ajamalla (ei pelkkiä väitteitä).
   Suojeluprioriteettia laajennettu (vihollinen < 8 km omasta koneesta), mutta ajo s=22 speed=4:
   AWACS t=922.2 -> tuhoutui t=954.0 (32 s) -> Mission failed. Johtopäätös: tarvitaan escort/
   guard-käyttäytyminen (pysy saatettavan lähellä), jotta ehtii torjua - ei enää pieniä muutoksia.
+  → 2026-12-20 escort/guard toteutettu (`_guarded_friendly`): uhatun oman koneen luo lennetään,
+  jos etäisyys > 4 km. Ajo s=22: guard toimi (8,2 -> 6,8 km AWACSin luo), AWACS säilyi t=1490 asti
+  (paras!) mutta tuhoutui silti. Syy: ilmaohjuslaukaisun kartio (0,5 rad) ei täyttynyt ajoissa.
+  Löysätty guard-tilassa 0,9 rad:iin (AMRAAM on fire-and-forget, 16 km). Uusi ajo: AWACS t=885.9
+  -> tuhoutui t=942.9 (57 s) -> Mission failed.
+  TILANNE: 11A ei vieläkään läpäistävissä AI:lla. AWACSin elinikä vaihtelee 30-60 s (kerran 1490 s).
+  Seuraava iso askel olisi AI, joka jää pysyvästi sentryn viereen (ei vain lennä sinne kerran) ja
+  priorisoi sen välittömät hyökkääjät. Kaikki muutokset testattu (0 vikaa) ja committoitu.
   → 2026-12-20 E2 speed=4, timeout 3600: **SUCCESS** - MISSION OVER result=success "Landed at base."
   (nav 5/5, runko 100 %, sim ~2316 s). E2 ON siis suoritettavissa: tarvitaan --ap_fire,
   --auto_loadout ja riittävä sim-aika. Huom: sama siemen eri nopeudella (speed 2 vs 4) antoi eri
