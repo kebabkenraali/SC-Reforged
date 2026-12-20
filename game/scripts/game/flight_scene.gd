@@ -104,6 +104,8 @@ var _ap_pr_cmd := NAN             # last pitch-rate command (debug)
 ## AI pilot may release weapons only with this explicit flag (--ap_fire).
 ## The original autopilot flies the route; it does not fight or fire.
 var ap_fire := false
+## Testing (--auto_loadout): pick the stores by mission content (air vs ground).
+var auto_loadout := false
 
 var mission
 var ground_objects: Array = []
@@ -1802,7 +1804,36 @@ func _rearm_player() -> void:
 		if endless_ammo:
 			for k in Weapons.MISSILES:
 				player.missiles[k] = maxi(int(player.missiles.get(k, 0)), 8)
+		# AI loadout choice (--auto_loadout): bias the stores by mission
+		# content, keeping whatever the aircraft default carries otherwise.
+		if auto_loadout:
+			var auto := _auto_loadout_for_mission()
+			for k in auto:
+				player.missiles[k] = auto[k]
+			if debug_log:
+				print("AUTOLOADOUT %s -> %s" % [auto.keys(), player.missiles])
 		_loadout = player.missiles.duplicate()
+
+
+## Best stores for this mission: air-to-air when hostile aircraft dominate,
+## air-to-ground when ground targets dominate. Other weapon slots keep the
+## aircraft's own default. Mission data decides, not a guess.
+func _auto_loadout_for_mission() -> Dictionary:
+	var air := 0
+	var ground := 0
+	if mission != null:
+		for p in mission.parts:
+			if _camp_of(p) != 255:
+				continue
+			if _is_aircraft("OBJECTS/%s.IFF" % p.model):
+				air += 1
+			else:
+				ground += 1
+	if air > ground:
+		return {"SWINDERM": 6, "AMRAAM": 6, "AGM-65D": 2, "MK82": 2}
+	if ground > air:
+		return {"SWINDERM": 4, "AMRAAM": 2, "AGM-65D": 8, "MK82": 8}
+	return {}
 
 
 func _place(a, flat_pos: Vector3, heading: float) -> void:

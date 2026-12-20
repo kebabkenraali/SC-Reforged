@@ -105,6 +105,9 @@ taistelevana AI:na.
 
 - `--ap_fire`: ilman tätä autopilotti EI laukaise aseita (oletus 2026-12-18 alkaen).
   Tehtävän läpäisytestissä se yleensä tarvitaan - muuten maali jää eloon ja ajo jatkuu.
+- `--auto_loadout`: valitsee aseet tehtävän sisällön mukaan - ilmaherruus (vihollisia
+  enemmän ilmassa): SWINDERM/AMRAAM; maahyökkäys: AGM-65D/MK82. Muut asepaikat
+  säilyttävät koneen omat oletukset. Tulostaa `AUTOLOADOUT`-rivin `--log`-tilassa.
 - `--speed=N` / `--timeout=S`: nopeuta ajoa / pidennä aikarajaa pitkille tehtäville.
 - `--campaign_flight_timeout=S`: `campaign_auto`-ajossa pakottaa lennon epäonnistumaan
   S sekunnin jälkeen (oletus 180) - näin epäonnistumishaarat tarkastetaan nopeasti.

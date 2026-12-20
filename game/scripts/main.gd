@@ -512,6 +512,7 @@ func _fly_campaign_mission(file: String) -> void:
 	# Testing flags also apply to campaign flights (headless autopilot runs).
 	f.autopilot = args.has("autopilot")
 	f.ap_fire = args.has("ap_fire")
+	f.auto_loadout = args.has("auto_loadout")
 	f.endless_ammo = args.has("endless_ammo") or args.has("infinite_ammo") or args.has("autopilot")
 	f.kill_enemies = args.has("kill_enemies")
 	f.no_enemies = args.has("no_enemies")
@@ -562,6 +563,7 @@ func start_flight(area: String, plane: String, mission := "") -> void:
 	f.det_all = args.has("det_all")
 	f.autopilot = args.has("autopilot")
 	f.ap_fire = args.has("ap_fire")
+	f.auto_loadout = args.has("auto_loadout")
 	f.endless_ammo = args.has("infinite_ammo") or args.has("endless_ammo") or args.has("autopilot")
 	f.bomb_run = args.has("bomb_run")
 	f.kill_enemies = args.has("kill_enemies")
