@@ -508,6 +508,10 @@ tarkistettu ajamalla (ei pelkkiä väitteitä).
   TILANNE: 11A ei vieläkään läpäistävissä AI:lla. AWACSin elinikä vaihtelee 30-60 s (kerran 1490 s).
   Seuraava iso askel olisi AI, joka jää pysyvästi sentryn viereen (ei vain lennä sinne kerran) ja
   priorisoi sen välittömät hyökkääjät. Kaikki muutokset testattu (0 vikaa) ja committoitu.
+  → 2026-12-20 guard4 (tarkennettu: vain skripti-kriittiset koneet, >1 skriptilohko): AWACS
+  spawn t=1623.5, tuhoutui t=1674.7 (51 s) -> Mission failed ("Defend sentry: reached").
+  Guard pitää AI:n lähellä (guard-hold-rivit), mutta vihollisia on liikaa/liian lähellä -
+  AWACS kuolee silti. 11A = RIKKI (kaikki ajot).
   → 2026-12-20 E2 speed=4, timeout 3600: **SUCCESS** - MISSION OVER result=success "Landed at base."
   (nav 5/5, runko 100 %, sim ~2316 s). E2 ON siis suoritettavissa: tarvitaan --ap_fire,
   --auto_loadout ja riittävä sim-aika. Huom: sama siemen eri nopeudella (speed 2 vs 4) antoi eri

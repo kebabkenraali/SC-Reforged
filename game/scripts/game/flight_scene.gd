@@ -2934,18 +2934,22 @@ func _autopilot() -> void:
 
 
 ## Nearest living own-side aircraft (not the player) with a hostile aircraft
-## within 10 km: the asset the mission asks us to protect. The autopilot flies
-## to it instead of past it (11A sentry, escorts).
+## within 8 km: the asset the mission asks us to protect. Only script-critical
+## parts qualify (more than one script slot, e.g. MISN-11A's AWACS has
+## start/AI/destroyed) - a plain wingman must not pin the autopilot for ever
+## (guard-hold F-15 for 14 000 s kept the route at 0/2).
 func _guarded_friendly():
 	var best = null
 	var best_d := 1e9
 	for a in allies:
 		if not is_instance_valid(a) or not a.alive or a == player or a.get("on_ground") == true:
 			continue
+		if not _is_script_critical(a):
+			continue
 		var threatened := false
 		for e in enemies:
 			if is_instance_valid(e) and e.alive \
-					and e.global_position.distance_to(a.global_position) < 10000.0:
+					and e.global_position.distance_to(a.global_position) < 8000.0:
 				threatened = true
 				break
 		if threatened:
@@ -2954,6 +2958,17 @@ func _guarded_friendly():
 				best_d = d
 				best = a
 	return best
+
+
+## True for a spawned node whose mission part owns more than one script slot
+## (start/AI/destroyed...) - the original script treats it as an objective.
+func _is_script_critical(a) -> bool:
+	if mission == null:
+		return false
+	for pi in mission.parts.size():
+		if _part_nodes.get(pi) == a:
+			return mission.parts[pi].slots.size() > 1
+	return false
 
 
 ## True when the script sends this enemy after a living friendly aircraft
