@@ -152,9 +152,13 @@ if ($CampaignSweep) {
 	# demo run must pass stage 4 (the autopilot air-chase stall) without the
 	# per-flight watchdog having to force a result. Slow: keep it out of the
 	# default suite and out of -Hitaat.
+	# --ap_fire: the autopilot releases weapons only with this flag (default
+	# off since 2026-12-18). Without it the campaign flights circle bandits
+	# that cannot be shot down and every flight hits the watchdog (observed
+	# 2026-12-20: timeouts at stages 0/1/2/4/6/8).
 	Write-Host "== Kampanjasavu: MID1 demo, stage 5 saavutettava =="
 	$sweepargit = @('--auto=campaign', '--campaign_auto', '--autopilot', '--demo',
-		'--fast', '--timeout=1500', '--status=30')
+		'--ap_fire', '--fast', '--timeout=1500', '--status=30')
 	if ($Data) { $sweepargit += "--dir=`"$Data`"" }
 	$koodi = Odota (Kaynnista 'campaign_sweep' $sweepargit) 1560
 	$sweepulos = @(Get-Content (Join-Path $lokit "campaign_sweep.out") -ErrorAction SilentlyContinue)

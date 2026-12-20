@@ -44298,6 +44298,23 @@ tarkistettu ajamalla (ei pelkkiä väitteitä).
 - [x] Photo-ohjaamo: paneeliin aidot läpinäkyvät reiät (`gen_f16_panel.py` RGBA) ja live-mittarit upotettu paneelin TAAKSE (priority 60 < 100, syvyyskompensointi). Face–hole-ero 0,0 px (`game/tools/photo_layout_probe.gd`). HUD-lasi prioriteetilla 110 näkyy paneelin päällä (oli piilossa, max priority 127). Instrumenttieditori ei photo-tilassa ohita rei'itystä. `StoresDisplay`-laskurit eivät enää valu viewportin ulkopuolelle (oikealle tasaus ilman leveyttä).
 - [x] `all_missions_test`: liittolaisuus tarkistetaan nyt `camp`-bytestä `side`-byten sijaan (doktriini §28; uusi `part_camp`-meta). Tulos 0 vikaa (oli 20: GAUNTLET, 12B, 14A, 5BB, 5C, A2, F3, G3).
 - [x] Läpipeluu ikkunallisena 4x-nopeudella (`--shot_stages`): koko MID1-kampanja läpi, huonekuvat joka vaiheesta, `CAMPAIGN COMPLETE stage=21/49 game_over=255` (rahat loppu = demokampanjan loppu). Kaikki lennot laskeutuivat (`LAND_REPORT home=true`). `MISN-1C_DEBUG`-tulva rajattu `--log`-lippuun.
+- [ ] Headless-kampanjasavu (`Aja_Testit.ps1 -CampaignSweep`, MID1-demo): 2026-12-20 ajo
+  keskeytyi stage 4:n lennon vahtikoiran pakotukseen (`CAMPAIGN FLIGHT TIMEOUT stage=4`);
+  kampanja eteni silti stage 17 asti, mutta stage 4:n lento ei päättynyt itse
+  (nav=2/2, runko 20 %, elossa, vihollisia jäljellä - autopilotti ei siirtynyt laskuun).
+  Sama ilmiö myös stageilla 1 ja 2 (`forcing failed`). Ajo ei ole deterministinen
+  (ei `--seed`-lippua). Guard-aikarajaus ei liity tähän (lokissa 0 guard-riviä).
+  → 2026-12-20 siemennetty ajo (--seed=11 --ap_debug): sama kuvio toistui - timeoutit
+  vaiheissa 0/1/2/4/6/8, vain vaihe 7 laskeutui itsestään. Juurisyy: kamppanjasavu ei
+  välitä `--ap_fire`-lippua, joten autopilotti ei ammu ohjuksia lainkaan (oletus pois
+  päätöksellä 2026-12-18) - MIG-21/MIRAGE-jahtausta ei voi ratkaista, ja lento jatkuu
+  kunnes vahtikoira pakottaa. Korjaus: `--ap_fire` lisätty CampaignSweep-argumentteihin
+  (Aja_Testit.ps1); uusi ajo käynnissä.
+  → 2026-12-20 korjauksen jälkeen: **PASS** - `campaign_sweep exit=4 max_stage=18
+  stage4_watchdog=0 complete=0` (0 vikaa koko sarjassa). Stage 4 läpäistiin ilman
+  vahtikoiran pakotusta. `complete=0`: kampanja ei saavuttanut "CAMPAIGN COMPLETE" -riviä
+  tässä ajossa (max_stage 18), mutta testin kriteeri (stage >= 5 ilman stage 4 -pakotusta)
+  täyttyi.
 - [x] Autopilotti: kova stall-vahti jyrkälle nousulle, 90 s lukoton kääntötaistelu → 20 s irtautuminen + uudelleenliittyminen, saapuva ohjus → väistö (beam) + vastatoimet. MISN-6D: failed → **success** (aiempi kuolema sim 3189 kääntötaisteluun). Koko sarja vihreä: 61/61 + loppulahestyminen + 3/3 täyttä MISN-1A-lentoa.
 - [x] A/B-varmistus: MISN-13B "Aircraft lost" toistuu myös ilman tämän päivän muutoksia → ei regressio (perustaso on vanhemmasta työpuusta).
 - [x] `main.gd`: uusi `--shot_stages=DIR` (huonekuvaus: stage + base-näyttö + keskustelu + lento), ikkunallisen `--campaign_auto`-ajon lopetus kampanjan päättyessä, 5 min lentokohtainen watchdog ja juuttumispoistuma. Dokumentoitu `docs/DEVELOPMENT_TOOLS.md`:ssä.
