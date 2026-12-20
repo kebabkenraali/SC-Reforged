@@ -474,6 +474,15 @@ tarkistettu ajamalla (ei pelkkiä väitteitä).
   Uudet ajot E2 ja 11A `--ap_fire`-lipulla käynnissä. Lisäksi tykkitaisteluun: corner speed
   (< 2,5 km: throttle 0,75 / AB vain < 165 m/s) ja irtautuminen vain kun nokka on kaukana
   (ang > 0,5 rad) - testit vihreät.
+  → 2026-12-20 `--ap_fire`-ajot (s=22, speed=2, timeout 1800):
+  - E2: 900 s kohdalla vihollisia enää 1 elossa (aiemmin 4-5) - autopilotti ampui ne alas;
+    viimeinen F-4 lukittuna hp 20. Pitkä ajo käynnissä.
+  - 11A: "Defend sentry: reached" (reitti eteni!), mutta AWACS tuhoutui t=682.2 (47 s syntymästä)
+    -> Mission failed. Viholliset ehtivät tappaa sentryn nopeammin kuin autopilotti ehtii torjua.
+  → 2026-12-20 E2 pitkä ajo (speed=2, 3600 s sim = 1 h peliaikaa): EI yhä MISSION OVERia - timeout.
+  Lopputila: runko 30 %, 3 vihollista elossa, nav 2/5. Autopilotti tuhoaa osan mutta ei saa
+  tehtävää valmiiksi edes tunnissa. E2 = RIKKI (6+ ei-onnistumista). Lisäksi ohjuslauisun
+  kartio löysätty 0,35 -> 0,5 rad (hakupään hakuympyrä); testit vihreät.
 
 - [x] 3D-ohjaamo laajennettu DOS-moduuleilla: ALT/KTS-analogimittarit, ICP/UFC-näyttö ja ANN-varoituspaneeli (`f16_3d_cockpit.gd`). `AnalogDial`-asteikko korjattu: kierto ala-vasemmalta huipun kautta ala-oikealle (aukko alhaalla) ja kello mahtuu viewporttiin. Testi kattaa uudet solmut + 9 framebufferia.
 - [x] Photo-ohjaamo: paneeliin aidot läpinäkyvät reiät (`gen_f16_panel.py` RGBA) ja live-mittarit upotettu paneelin TAAKSE (priority 60 < 100, syvyyskompensointi). Face–hole-ero 0,0 px (`game/tools/photo_layout_probe.gd`). HUD-lasi prioriteetilla 110 näkyy paneelin päällä (oli piilossa, max priority 127). Instrumenttieditori ei photo-tilassa ohita rei'itystä. `StoresDisplay`-laskurit eivät enää valu viewportin ulkopuolelle (oikealle tasaus ilman leveyttä).

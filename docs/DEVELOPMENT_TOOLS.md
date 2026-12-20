@@ -91,6 +91,26 @@ joka kuvaa jokaisen huoneen PNG:ksi ja lopettaa itsensä, kun kampanja on ohi:
 - Huom: peliprosessi voi irrota PowerShell-kuoresta; tapa peli vain tarkalla
   PID:llä (`taskkill /PID <id> /T /F`), ei koskaan prosessinimellä.
 
+### Autopilotti on testiväline (2026-12-20)
+
+Autopilotin (`--autopilot`) tarkoitus on **todistaa, että jokainen lentotehtävä voidaan
+suorittaa** ja että epäonnistumisesta haarautuvat linjat tavoittaa - ei pelata puolesta
+taistelevana AI:na.
+
+```powershell
+& tools\godot\Godot_v4.7.2-stable_win64.exe --path game --headless `
+  --auto=flight --mission=MISSIONS/MISN-E2.IFF --autopilot --ap_fire `
+  --log --seed=22 --timeout=900 --dir="C:/Gog games/Strike Commander"
+```
+
+- `--ap_fire`: ilman tätä autopilotti EI laukaise aseita (oletus 2026-12-18 alkaen).
+  Tehtävän läpäisytestissä se yleensä tarvitaan - muuten maali jää eloon ja ajo jatkuu.
+- `--speed=N` / `--timeout=S`: nopeuta ajoa / pidennä aikarajaa pitkille tehtäville.
+- `--campaign_flight_timeout=S`: `campaign_auto`-ajossa pakottaa lennon epäonnistumaan
+  S sekunnin jälkeen (oletus 180) - näin epäonnistumishaarat tarkastetaan nopeasti.
+- Toistokynnys (docs/ORACLE_TESTING_PROTOCOL.md): 3 ajoa "toimii"-tuomioon,
+  5 "rikki"-tuomioon, siemenet 11/22/33.
+
 Determinismiajo vaatii `--seed=12345`; ilman siementä MISN-1C poikkesi 272.5 s kohdalla. Ikkunakaappaus (`port_capture.ps1`) ei toiminut tässä ympäristössä (ikkunan kahva ei saatavilla) – pelin oma `--shot` + eri `--frames`-arvot toimii ja tuottaa siistit kehykset.
 
 ## Pelidata

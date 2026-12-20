@@ -2856,8 +2856,10 @@ func _autopilot() -> void:
 		if in_gun_range and player.can_fire():
 			player.consume_round(0.033)
 			_fire(player)
-		# Missiles: only when outside effective gun range and the target is in aspect.
-		elif not in_gun_range and best.health > 20.0 and ang < 0.35 \
+		# Missiles: only when outside effective gun range and the target is in
+		# aspect. 0.5 rad (~29 deg) matches the seeker's acquisition cone; 0.35
+		# kept a locked bandit at 21 deg unengaged (E2 s=22).
+		elif not in_gun_range and best.health > 20.0 and ang < 0.5 \
 				and (heat_available or radar_available) and player.missile_cooldown <= 0.0:
 			player_lock = best
 			player.missile_cooldown = 12.0
