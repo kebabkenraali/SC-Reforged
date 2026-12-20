@@ -94,8 +94,10 @@ tai kokeile näppäimistöä.
 - Oikea lentotila saavutettiin DOSBox-X:ssä (ikkunan otsikko `STRIKE`, ei
   `OPTTEST`): `A` = automaattinen lentoonlähtö, `A` uudelleen = lento
   ensimmäiselle waypointille.
-- **3a-todiste**: HUD:n alarivi näytti lennon aikana `000 HOME`
+- **HUD-havainto**: HUD:n alarivi näytti lennon aikana `000 HOME`
   (kaappaukset `tmp/dos_oracle/shots/dbx_wp_1.png` ... `dbx_wp_6.png`).
+  HUOM: tämä ei ratkaise 3a:ta – 3a on saapumisehto (AREA vs etäisyys),
+  ks. AUDITOINTI-2026-12-16.
 - **Rajoite**: `ACCEPT`-tyyppiset vahvistusnapit eivät ota synteettistä
   hiiriklikkausta vastaan (samat klikkaukset toimivat BACKUP/CANCEL-nappeihin);
   käyttäjän oikea klikkaus toimii. Tämä on kirjattava jokaiseen sessioon.
@@ -116,6 +118,17 @@ tai kokeile näppäimistöä.
   vielä ole. Vanhat `tmp/dos_oracle/LOGCPU.TXT` (16.12.) ja `LOGCPU_new.txt`
   ovat edellisistä istunnoista. Heavylog jätettiin päälle seuraavaa
   sulkemisanalyysia varten.
+- → 2026-12-20 myöhemmin: heavylog kytkettiin päälle ja vahvistettiin konsolista
+  ("Heavy cpu logging on."), mutta lokia ei silti kirjoittunut:
+  - ensimmäisellä yrityksellä levy C täyttyi (0 GB vapaata) kesken ajon;
+  - toisella yrityksellä heavylog ehti päälle, mutta konsoli ei enää ottanut
+    komentoja vastaan pelin pyöriessä eikä DOSBox-X:n sulkemishetkellä
+    heavylogin tila ollut varma.
+  Heavylog kytkettiin lopuksi pois päältä ("Heavy cpu logging off") ennen
+  hallittua sulkemista. LOGCPU.TXT ei ole syntynyt kummastakaan ajosta.
+  Oikea resepti seuraavaan: keskeytä (Alt+Pause) → ESC → `heavylog` →
+  varmista "Heavy cpu logging on." → anna pelin lentää hetki → sulje DOSBox-X
+  koskematta heavylogin tilaan uudelleen.
 - Seuraava varma keino kirjoittajan tunnistamiseen: anna pelin pyöriä
   HEAVYLOG päällä, sulje DOSBox-X, ja greppaa LOGCPU.TXT:stä DGROUP-siirtymän
   kirjoitukset.
