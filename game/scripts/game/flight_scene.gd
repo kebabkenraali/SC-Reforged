@@ -2648,6 +2648,21 @@ func _autopilot() -> void:
 					player.global_position.y - (terrain.height_at(player.global_position.x, player.global_position.z) if terrain else 0.0),
 					route_aim.y, player.speed(), bank, player.controls.y]
 				return
+	# Escort/guard (2026-12-20): a protected own-side aircraft under threat IS
+	# the mission. Stay with it instead of racing past - 11A's AWACS is killed
+	# 30-60 s after spawn whenever the player is elsewhere.
+	var guarded = _guarded_friendly()
+	if guarded != null:
+		var d_guard: float = guarded.global_position.distance_to(player.global_position)
+		if d_guard > 4000.0:
+			var guard_aim: Vector3 = guarded.global_position + guarded.velocity * 2.0
+			if terrain:
+				guard_aim.y = maxf(guard_aim.y, terrain.height_at(guard_aim.x, guard_aim.z) + 400.0)
+			player.steer_towards(guard_aim, 0.7, 350.0, AUTOPILOT_ROUTE_BANK_LIMIT)
+			player.throttle = 1.0
+			player.afterburner = true
+			_ap_debug = "guard %s dist=%.0f" % [guarded.display_name, d_guard]
+			return
 	# Target choice: nearest enemy, but a bandit whose script orders it at an
 	# escorted ally (MISN-1A: MiG id 5 hunts the C-130) counts as 15 km
 	# closer - losing the escort fails the mission, losing a dogfight does not.
@@ -2895,6 +2910,29 @@ func _autopilot() -> void:
 			player_lock = best
 			player.missile_cooldown = 12.0
 			_player_missile()
+
+
+## Nearest living own-side aircraft (not the player) with a hostile aircraft
+## within 10 km: the asset the mission asks us to protect. The autopilot flies
+## to it instead of past it (11A sentry, escorts).
+func _guarded_friendly():
+	var best = null
+	var best_d := 1e9
+	for a in allies:
+		if not is_instance_valid(a) or not a.alive or a == player or a.get("on_ground") == true:
+			continue
+		var threatened := false
+		for e in enemies:
+			if is_instance_valid(e) and e.alive \
+					and e.global_position.distance_to(a.global_position) < 10000.0:
+				threatened = true
+				break
+		if threatened:
+			var d: float = a.global_position.distance_to(player.global_position)
+			if d < best_d:
+				best_d = d
+				best = a
+	return best
 
 
 ## True when the script sends this enemy after a living friendly aircraft
