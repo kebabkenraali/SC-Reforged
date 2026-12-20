@@ -2649,6 +2649,18 @@ func _autopilot() -> void:
 		var closure: float = (player.velocity - best.velocity).dot(to_b)
 		if closure < 150.0:
 			best = null
+	# Route guard (2026-12-20): a bandit that is neither near nor closing nor
+	# threatening a friendly must not keep the aircraft from flying the
+	# mission route - the route is what triggers the mission's scenes and
+	# objectives. Without this the autopilot chases 7 km contacts for ever
+	# (E2: 5/5 runs timed out; 11A: "Defend sentry" never reached).
+	if best != null and nav_index < waypoints.size() \
+			and best.global_position.distance_to(player.global_position) > 6000.0 \
+			and not _threatens_friendly(best):
+		var to_r: Vector3 = (best.global_position - player.global_position).normalized()
+		var closure_r: float = (player.velocity - best.velocity).dot(to_r)
+		if closure_r < 150.0:
+			best = null
 	if best == null:
 		_ap_fight_t0 = -1.0
 		_ap_fight_start_dist = 0.0
