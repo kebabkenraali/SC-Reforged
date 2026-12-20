@@ -489,6 +489,16 @@ tarkistettu ajamalla (ei pelkkiä väitteitä).
   → 2026-12-20 11A speed=4: AWACS syntyi t=1276.9 ja tuhoutui t=1308.7 (32 s) -> Mission failed.
   Toistuva kuvio: sentry kuolee 30-47 s syntymästä kaikissa ajoissa, joissa se spawnaa.
   11A = RIKKI toistosäännön mukaan (kaikki ajot ei-onnistuneita; osassa AWACSia ei edes tavoiteta).
+  → 2026-12-20 E2 speed=4, timeout 3600: **SUCCESS** - MISSION OVER result=success "Landed at base."
+  (nav 5/5, runko 100 %, sim ~2316 s). E2 ON siis suoritettavissa: tarvitaan --ap_fire,
+  --auto_loadout ja riittävä sim-aika. Huom: sama siemen eri nopeudella (speed 2 vs 4) antoi eri
+  tuloksen -> nopeus vaikuttaa ajoon (ei täysin deterministinen nopeuden yli).
+  Toistot siemenillä 11 ja 33 käynnissä (3/5-sääntö: tarvitaan 3 onnistumista).
+  → 2026-12-20 toistot (speed=4): s=11 = timeout 14414 s (nav 5/5, runko 100 %, ei MISSION OVERia);
+  s=33 = timeout 14414 s, mutta `VMSET reg0=1` - skripti asetti onnistumisrekisterin lopussa, ja
+  ajo jatkui silti (mahd. aktiivinen reittitoiminto estää laskuun siirtymisen).
+  LOPPULUOKITUS E2: **OSITTAIN** - 1/3 onnistumista todistettuna (s=22), 2 ei-onnistunutta.
+  Ei "toimii" (vaatii 3) eikä enää täysin "rikki" (yksi todistettu läpäisy).
 
 - [x] 3D-ohjaamo laajennettu DOS-moduuleilla: ALT/KTS-analogimittarit, ICP/UFC-näyttö ja ANN-varoituspaneeli (`f16_3d_cockpit.gd`). `AnalogDial`-asteikko korjattu: kierto ala-vasemmalta huipun kautta ala-oikealle (aukko alhaalla) ja kello mahtuu viewporttiin. Testi kattaa uudet solmut + 9 framebufferia.
 - [x] Photo-ohjaamo: paneeliin aidot läpinäkyvät reiät (`gen_f16_panel.py` RGBA) ja live-mittarit upotettu paneelin TAAKSE (priority 60 < 100, syvyyskompensointi). Face–hole-ero 0,0 px (`game/tools/photo_layout_probe.gd`). HUD-lasi prioriteetilla 110 näkyy paneelin päällä (oli piilossa, max priority 127). Instrumenttieditori ei photo-tilassa ohita rei'itystä. `StoresDisplay`-laskurit eivät enää valu viewportin ulkopuolelle (oikealle tasaus ilman leveyttä).
