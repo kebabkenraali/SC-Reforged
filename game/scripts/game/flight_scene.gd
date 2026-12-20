@@ -2638,6 +2638,17 @@ func _autopilot() -> void:
 		if score < best_score:
 			best_score = score
 			best = e
+	if best != null and _sim_time < _ap_route_priority_until \
+			and best.global_position.distance_to(player.global_position) > 3000.0 \
+			and not _threatens_friendly(best):
+		# Break-off follow-through: without this the next bandit is picked at
+		# once and the same chase restarts (E2 s=1234 circled for 900 s).
+		# A genuine intercept with closure is kept (tests: "genuine intercept
+		# with closure is not broken off").
+		var to_b: Vector3 = (best.global_position - player.global_position).normalized()
+		var closure: float = (player.velocity - best.velocity).dot(to_b)
+		if closure < 150.0:
+			best = null
 	if best == null:
 		_ap_fight_t0 = -1.0
 		_ap_fight_start_dist = 0.0
@@ -2698,6 +2709,7 @@ func _autopilot() -> void:
 			and (stores == 0 or no_progress):
 		_ap_fight_t0 = -1.0
 		_ap_fight_start_dist = 0.0
+		_ap_route_priority_until = _sim_time + 120.0
 		if ground_target != null:
 			_autopilot_ground()
 			return
@@ -2886,6 +2898,7 @@ var _hold_until := 0.0        # sim time when the hold expires
 var _ap_egress := false       # AGM lock lost close-in: climbing away until re-acquire
 var _ap_extend_until := 0.0    # air chase disengaged until this sim time (re-engage)
 var _ap_extend_count := 0     # fruitless extensions in this chase (3 -> leave the fight)
+var _ap_route_priority_until := 0.0  # after a break-off the route outranks far bandits
 var _ap_agm_lock_timeout := 0.0  # sim time when AGM mode was entered without a lock
 var _thr_cross_logged := false  # runway threshold crossing printed once
 

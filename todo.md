@@ -432,6 +432,17 @@ tarkistettu ajamalla (ei pelkkiä väitteitä).
   5. Toistokynnys: 3 ajoa onnistumiselle / 5 epäonnistumiselle, siemenet 11/22/33
      (docs/ORACLE_TESTING_PROTOCOL.md).
   Vahvistus: nopea testisarja uudelleenajossa; 11A/E2 ajetaan uudelleen päätösten jälkeen.
+  → 2026-12-20 uusinta-ajot (s=1234):
+  - MISN-11A-2: AWACSia EI spawnattu koko ajossa (autopilotti kulki eri reittiä), ei SLOT part_id=17 -
+    suojelun toimivuutta ei voi vielä todeta. Ajo päättyi 900 s timeoutiin (nav 1/2, ei MISSION OVER).
+  - MISN-E2-2: yhä 900 s timeout; pelaaja ajautui jälleen kaukaiseen kääntötaisteluun. "Älykäs
+    uudelleenliittyminen" koski vain lähitaistelua (<=2,5 km) - kaukainen 7 km:n jahtaus alkoi aina
+    uudelleen irtautumisen jälkeen.
+  → 2026-12-20 jatko: reittiprioriteetti irtautumisen jälkeen (`_ap_route_priority_until`, 120 s) -
+  kaukaista vihollista (>3 km) ei valita, jos ei lähene (closure < 150 m/s). Testit: koko sarja 0 vikaa;
+  E2-3 ajo: yhä 900 s timeout, lopputila TÄSMÄLLEEN sama kuin E2-2 (deterministinen; etäisyys 7038 m,
+  nav 2/5, F-4 aspect 96) - muutos ei osu tähän vaiheeseen, jossa kiinniottokulma on suuri.
+  Tilanne 3/5 epäonnistumista (E2, E2-2, E2-3) - toistosäännön mukaan vaaditaan 5 ennen "rikki"-tuomiota.
 
 - [x] 3D-ohjaamo laajennettu DOS-moduuleilla: ALT/KTS-analogimittarit, ICP/UFC-näyttö ja ANN-varoituspaneeli (`f16_3d_cockpit.gd`). `AnalogDial`-asteikko korjattu: kierto ala-vasemmalta huipun kautta ala-oikealle (aukko alhaalla) ja kello mahtuu viewporttiin. Testi kattaa uudet solmut + 9 framebufferia.
 - [x] Photo-ohjaamo: paneeliin aidot läpinäkyvät reiät (`gen_f16_panel.py` RGBA) ja live-mittarit upotettu paneelin TAAKSE (priority 60 < 100, syvyyskompensointi). Face–hole-ero 0,0 px (`game/tools/photo_layout_probe.gd`). HUD-lasi prioriteetilla 110 näkyy paneelin päällä (oli piilossa, max priority 127). Instrumenttieditori ei photo-tilassa ohita rei'itystä. `StoresDisplay`-laskurit eivät enää valu viewportin ulkopuolelle (oikealle tasaus ilman leveyttä).
