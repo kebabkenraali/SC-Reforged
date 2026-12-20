@@ -435,6 +435,9 @@ tarkistettu ajamalla (ei pelkkiä väitteitä).
   → 2026-12-20 uusinta-ajot (s=1234):
   - MISN-11A-2: AWACSia EI spawnattu koko ajossa (autopilotti kulki eri reittiä), ei SLOT part_id=17 -
     suojelun toimivuutta ei voi vielä todeta. Ajo päättyi 900 s timeoutiin (nav 1/2, ei MISSION OVER).
+  - MISN-11A s=22 [OBSERVED]: AWACS syntyy t=788.4 (team=1, oikein) mutta tuhoutuu t=828.4 (40 s) ->
+    Mission failed ("Defend sentry: missed"). Prioriteettilisä +15 km ei auta, koska autopilotti on
+    kaukana eikä reittiä seurata: sama fight-vs-route-ongelma kuin E2:ssa.
   - MISN-E2-2: yhä 900 s timeout; pelaaja ajautui jälleen kaukaiseen kääntötaisteluun. "Älykäs
     uudelleenliittyminen" koski vain lähitaistelua (<=2,5 km) - kaukainen 7 km:n jahtaus alkoi aina
     uudelleen irtautumisen jälkeen.
@@ -443,6 +446,18 @@ tarkistettu ajamalla (ei pelkkiä väitteitä).
   E2-3 ajo: yhä 900 s timeout, lopputila TÄSMÄLLEEN sama kuin E2-2 (deterministinen; etäisyys 7038 m,
   nav 2/5, F-4 aspect 96) - muutos ei osu tähän vaiheeseen, jossa kiinniottokulma on suuri.
   Tilanne 3/5 epäonnistumista (E2, E2-2, E2-3) - toistosäännön mukaan vaaditaan 5 ennen "rikki"-tuomiota.
+  → 2026-12-20 toistot siemenillä 11 ja 22: molemmat 900 s timeout (s=11: hull 64 %, nav 1/5;
+  s=22: hull 100 %, nav 2/5). Yhteensä 5/5 ei-onnistunutta -> toistosäännön mukaan E2 = RIKKI.
+  Yhteinen piirre kaikissa: loputon jahtaus 5-7 km:ssä, 4-5 vihollista elossa, ei MISSION OVERia.
+  Tämä on autopilotin AI-politiikan raja, ei tehtävädatan bugi - vaatii isomman AI-työn.
+  → 2026-12-20 reittivahti (route guard) lisätty: kaukaista (>6 km) vihollista ei jahdata, kun
+  reittipiste on kesken. Ensimmäinen versio käytti pelaajan omaa sulkeutumisnopeutta -> ei
+  vaikutusta (E2 s22, 11A s22: yhä timeout). Tarkennettu: ratkaisee VIHOLLISEN oma
+  sulkeutumisnopeus (<100 m/s = ei tule meitä kohti -> reitti). Testit vihreät.
+  → 2026-12-20 tarkennetun reittivahdin ajot (s=22): E2 = yhä timeout, TÄSMÄLLEEN sama lopputila;
+  11A = yhä timeout, nav 1/2, ei AWACS-spawnia. Johtopäätös: reittivahti ei riitä - yhteinen
+  juurisyy vaatii isomman AI-suunnittelun (esim. tehtävävaihetietoisuus), ei enää pieniä kikkailuja.
+  E2 = RIKKI (5/5), 11A = 4/5 ei-onnistunut (tarvitaan 1 ajo lisää tuomioon).
 
 - [x] 3D-ohjaamo laajennettu DOS-moduuleilla: ALT/KTS-analogimittarit, ICP/UFC-näyttö ja ANN-varoituspaneeli (`f16_3d_cockpit.gd`). `AnalogDial`-asteikko korjattu: kierto ala-vasemmalta huipun kautta ala-oikealle (aukko alhaalla) ja kello mahtuu viewporttiin. Testi kattaa uudet solmut + 9 framebufferia.
 - [x] Photo-ohjaamo: paneeliin aidot läpinäkyvät reiät (`gen_f16_panel.py` RGBA) ja live-mittarit upotettu paneelin TAAKSE (priority 60 < 100, syvyyskompensointi). Face–hole-ero 0,0 px (`game/tools/photo_layout_probe.gd`). HUD-lasi prioriteetilla 110 näkyy paneelin päällä (oli piilossa, max priority 127). Instrumenttieditori ei photo-tilassa ohita rei'itystä. `StoresDisplay`-laskurit eivät enää valu viewportin ulkopuolelle (oikealle tasaus ilman leveyttä).

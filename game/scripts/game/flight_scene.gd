@@ -2658,8 +2658,11 @@ func _autopilot() -> void:
 			and best.global_position.distance_to(player.global_position) > 6000.0 \
 			and not _threatens_friendly(best):
 		var to_r: Vector3 = (best.global_position - player.global_position).normalized()
-		var closure_r: float = (player.velocity - best.velocity).dot(to_r)
-		if closure_r < 150.0:
+		# The bandit's OWN closing speed decides: the player's speed toward a
+		# target always looks like "closure" while chasing, which kept the
+		# route blocked in E2 (5/5 timeouts) and 11A ("Defend sentry" missed).
+		var bandit_closure: float = -best.velocity.dot(to_r)
+		if bandit_closure < 100.0:
 			best = null
 	if best == null:
 		_ap_fight_t0 = -1.0
