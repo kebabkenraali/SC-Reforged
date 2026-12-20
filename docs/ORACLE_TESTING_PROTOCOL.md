@@ -91,3 +91,14 @@ mitata automaattisesti.**
 - Tiedossa: DOSBox-X:n ikkuna näyttää lentoruudun mustana; lokissa
   `Segment limit violation` -kaatuma lentotilassa.
 - Portin spawn-taulukko mitattavissa (`SPWN`-rivi `--log`-tilassa).
+
+## Toistokynnys (päätös 2026-12-20)
+
+Matriisin "toimii / rikki" -tuomio vaatii toistoja:
+
+- **Onnistuminen:** 3 ajoa (enemmistö riittää) ennen kuin merkitään toimivaksi.
+- **Epäonnistuminen:** 5 ajoa ennen kuin merkitään rikki.
+- Siemenet **11 / 22 / 33** kirjataan joka ajosta.
+
+Perustelu: sama tehtävä voi antaa eri tuloksen eri siemenillä tai buildilla
+(esim. MISN-1B oli ennen 5/5 failed ja on nyt 3/3 success). Yksi ajo ei riitä.

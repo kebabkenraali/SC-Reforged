@@ -131,6 +131,7 @@ var mission_over := false
 var _t_start := 0.0
 var _sim_time := 0.0             # simulated seconds (physics time: follows --speed and the time warp)
 var _was_airborne := false
+var _ground_time := 0.0          # seconds continuously on the ground after flight
 var _td_valid := false           # first ground contact after being airborne (landing report)
 var _td_pos := Vector3.ZERO
 var _td_speed := 0.0
@@ -2263,6 +2264,9 @@ func _physics_process(dt: float) -> void:
 		var agl: float = player.global_position.y - (terrain.height_at(player.global_position.x, player.global_position.z) if terrain else 0.0)
 		if not player.on_ground and agl > 100.0:
 			_was_airborne = true
+			_ground_time = 0.0
+		elif not player.on_ground:
+			_ground_time = 0.0   # a bounce or hop restarts the landing timer
 		elif player.on_ground and _was_airborne:
 			# First ground contact after being airborne: the touchdown point
 			# and speed the roll-out decomposition needs (LAND_REPORT).
@@ -2273,6 +2277,14 @@ func _physics_process(dt: float) -> void:
 				_td_sim = _sim_time
 			if player.speed() < 15.0:
 				_end_mission("landed")
+			else:
+				# Landing decision (user 2026-12-20): once down, the flight
+				# ends with the script's verdict instead of waiting for every
+				# target - a slow roll-out must not keep the mission open
+				# (E2 s=1234: parked at base while one F-18 flew away).
+				_ground_time += dt
+				if _ground_time > 10.0:
+					_end_mission("landed")
 	if mission != null:
 		_scene_timer -= dt
 		if _scene_timer <= 0.0:
@@ -2621,7 +2633,7 @@ func _autopilot() -> void:
 		if e.get("on_ground") == true or e.get("standby") == true:
 			continue
 		var score: float = e.global_position.distance_to(player.global_position)
-		if _threatens_escort(e):
+		if _threatens_friendly(e):
 			score -= 15000.0
 		if score < best_score:
 			best_score = score
@@ -2666,7 +2678,7 @@ func _autopilot() -> void:
 	# cannon worth chasing after, otherwise the mission route is important.
 	var stores := _air_stores()
 	_ap_debug = "air tgt=%s dist=%.0f tgt_y=%.0f stores=%d nav=%d/%d left=%d" % [best.display_name, dist, best.global_position.y, stores, nav_index, waypoints.size(), remaining]
-	var defend: bool = _threatens_escort(best)
+	var defend: bool = _threatens_friendly(best)
 	# Break off a turning fight that cannot be won: with no air-to-air stores
 	# left and the bandit still outside the cannon's reach after two minutes,
 	# the old AI circled at the bank limit until the mission timeout (campaign
@@ -2700,11 +2712,35 @@ func _autopilot() -> void:
 	# aircraft (6D A-10: pitch +/-80 deg, aspect ~100, no lock, until its gun
 	# killed us at 8% hull). Extend for 20 s instead of circling, then come
 	# back from a better aspect. 90 s keeps a normal dogfight with locks.
+	# Smart re-engagement (user decision 2026-12-20): only come back with
+	# energy and a usable aspect; otherwise extend again, and after three
+	# fruitless extensions leave the fight for ground work / the route /
+	# landing instead of circling for ever (E2 s=1234 ran 900 s).
 	if not defend and dist <= 2500.0 and player_lock != best \
 			and _sim_time - _ap_fight_t0 > 90.0 and _sim_time > _ap_extend_until:
-		_ap_extend_until = _sim_time + 20.0
-		_ap_fight_t0 = _sim_time
-		_say("Extending - no lock.", 2.0)
+		var to_us: Vector3 = (player.global_position - best.global_position).normalized()
+		var aspect_deg: float = rad_to_deg(best.global_transform.basis.z.dot(to_us))
+		var favorable: bool = player.speed() > 170.0 and aspect_deg < 60.0
+		if favorable:
+			_ap_extend_count = 0
+		elif _ap_extend_count >= 2:
+			_ap_extend_count = 0
+			_ap_fight_t0 = -1.0
+			if ground_target != null:
+				_autopilot_ground()
+				return
+			if nav_index < waypoints.size():
+				_autopilot_waypoint()
+				return
+			autopilot = false
+			autopilot_land = true
+			_say("Breaking off - cannot re-engage.", 3.0)
+			return
+		else:
+			_ap_extend_count += 1
+			_ap_extend_until = _sim_time + 20.0
+			_ap_fight_t0 = _sim_time
+			_say("Extending - no energy for a re-engage.", 2.0)
 	# P0.1 follow-up: a far-off bandit must not keep the aircraft on the
 	# route past its ground objectives for the whole sortie (direct
 	# MISN-1C flights never entered _autopilot_ground(): every tick had
@@ -2798,6 +2834,20 @@ func _autopilot() -> void:
 			_player_missile()
 
 
+## True when the script sends this enemy after a living friendly aircraft
+## (escort, sentry or any own-side part). Escort defence already outranked
+## the route; a protected sentry is the same class - losing it can fail the
+## mission outright (MISN-11A: the AWACS's death drives "Mission failed").
+func _threatens_friendly(e) -> bool:
+	if e.standby or e.attack_ids.is_empty():
+		return false
+	for id in e.attack_ids:
+		var n = _node_for(id)
+		if n != null and n.alive and n != player and n.get("team") == player.team:
+			return true
+	return false
+
+
 ## True when the script sends this enemy after an escorted, still living ally.
 func _threatens_escort(e) -> bool:
 	if e.standby or e.attack_ids.is_empty():
@@ -2835,6 +2885,7 @@ var _hold_nav := -1           # waypoint whose jump is held while targets live
 var _hold_until := 0.0        # sim time when the hold expires
 var _ap_egress := false       # AGM lock lost close-in: climbing away until re-acquire
 var _ap_extend_until := 0.0    # air chase disengaged until this sim time (re-engage)
+var _ap_extend_count := 0     # fruitless extensions in this chase (3 -> leave the fight)
 var _ap_agm_lock_timeout := 0.0  # sim time when AGM mode was entered without a lock
 var _thr_cross_logged := false  # runway threshold crossing printed once
 
@@ -3221,7 +3272,14 @@ func _autopilot_evade() -> void:
 	if m == null:
 		return
 	var to_m: Vector3 = m.global_position - player.global_position
-	var beam: Vector3 = to_m.cross(Vector3.UP)
+	var mdist: float = to_m.length()
+	# Beam relative to the MISSILE's path, not the bearing to it: the seeker
+	# has to turn hardest when the line-of-sight rotates across its velocity
+	# vector (improved evasion, user decision 2026-12-20).
+	var mvel: Vector3 = m.get("velocity") if m.get("velocity") != null else to_m
+	var beam: Vector3 = mvel.cross(Vector3.UP)
+	if beam.length() < 1.0:
+		beam = to_m.cross(Vector3.UP)
 	if beam.length() < 1.0:
 		beam = player.global_transform.basis.x
 	beam = beam.normalized()
@@ -3230,7 +3288,13 @@ func _autopilot_evade() -> void:
 		beam = -beam
 	var aim: Vector3 = player.global_position + beam * 3000.0
 	if terrain:
-		aim.y = maxf(terrain.height_at(aim.x, aim.z) + 800.0, player.global_position.y - 150.0)
+		# Close-in: drop under the missile's lead while staying above the
+		# terrain; far out: keep the altitude but never dive into a hill.
+		var floor_y: float = terrain.height_at(aim.x, aim.z) + (600.0 if mdist < 2500.0 else 800.0)
+		if mdist < 2500.0:
+			aim.y = maxf(floor_y, player.global_position.y - 300.0)
+		else:
+			aim.y = maxf(floor_y, player.global_position.y - 150.0)
 	player.steer_towards(aim, 0.8, 350.0, AUTOPILOT_COMBAT_BANK_LIMIT)
 	player.throttle = 1.0
 	player.afterburner = true

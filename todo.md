@@ -14,9 +14,9 @@ alla olevista "avoimista" kohdista oli jo korjattu dokumentteihin/koodiin
 
 P0 - estää "tehtävät pelattavissa päästä päähän" -hyväksynnän:
 - DOS-ajotodiste 0.74-reitillä: HUD luettavaksi, NAV-laskurin vaihtumishetki (3a), laskeutuminen (3b).
-- Taisteluselviytyminen: väistöpolitiikka vs. hyväksytty letaalisuus (käyttäjäpäätös).
-- E2:n lopetusehto, kun pelaaja laskeutuu ja maali jää eloon (käyttäjäpäätös).
-- MISN-11A: sentry-AWACS suojeltuna (AI/päätös). [ajo käynnissä 2026-12-20]
+- Taisteluselviytyminen: PÄÄTETTY 2026-12-20 - paranna väistöä (toteutettu: beam ohjuksen lentorataan nähden + lähi-pystyerotus).
+- E2:n lopetusehto: PÄÄTETTY 2026-12-20 - laskeutuminen päättää lennon skriptin tulokseen (toteutettu: 10 s maassa -varmistus).
+- MISN-11A: sentry-AWACS: PÄÄTETTY 2026-12-20 - priorisoi suojelu (toteutettu: `_threatens_friendly`). Ajo 11A uudelleen.
 
 P1 - tärkeä parannus:
 - on_leave @5 -semantiikka: toteutus tehty (kerran poistuessa); auki vain "kerran vs joka tik" -todiste.
@@ -24,7 +24,7 @@ P1 - tärkeä parannus:
 - MWRN/HUD alkuperäiskuvat käyttöön.
 - Kill cam / missile cam.
 - Manuaalinen ihmislento MISN-1A:sta debriefiin.
-- Matriisin toistokynnys (käyttäjäpäätös).
+- Matriisin toistokynnys: PÄÄTETTY 2026-12-20 - 3 ajoa onnistumiselle, 5 epäonnistumiselle, siemenet 11/22/33 (docs/ORACLE_TESTING_PROTOCOL.md).
 - VIRTUAL_COCKPIT: ANN/MWRN-paneelin näkyvyys oletusohjaamossa - visuaalinen vahvistus.
 
 P2 - syvyys:
@@ -418,7 +418,20 @@ tarkistettu ajamalla (ei pelkkiä väitteitä).
 - [x] Täysi testisarja lennoilla (`-Taydet 3`): 0 vikaa, MISN-1A 3/3 success.
 - [x] Hidas sarja (`-Hitaat`): `all_missions_test` 0 vikaa. `cockpit_mission_sweep` jumittui
   (vanhentunut `FlightScene.COCKPIT_MODELS` -viittaus; mappaus siirretty cockpit_profile.gd:hen).
-  Korjattu testi käyttämään `CockpitProfile.get_profile_static()`; vahvistusajo käynnissä.
+  Korjattu testi käyttämään `CockpitProfile.get_profile_static()`; vahvistettu 0 vikaa.
+- [x] Käyttäjän päätökset 2026-12-20 ja niiden toteutus:
+  1. Break-off: ÄLYKKÄÄMPI UUDELLEENLIITTYMINEN - `_autopilot`: liity takaisin vain jos nopeus > 170 m/s
+     ja aspekti < 60°; muuten jatka irtautumista, ja 3 hedelmättömän yrityksen jälkeen siirry
+     maakohteisiin/reitille/laskuun (`_ap_extend_count`).
+  2. E2-lopetusehto: laskeutuminen päättää lennon skriptin tulokseen - 10 s maassa -varmistus
+     (`_ground_time`), ei enää loputonta odotusta.
+  3. Sentry-suojelu: `_threatens_friendly` priorisoi viholliset, jotka skripti käskee omien koneiden
+     kimppuun (kattaa AWACSin, ei vain saattueen).
+  4. SAM-letaalisuus: paranna väistöä - beam ohjuksen omaan lentorataan nähden + lähi-pystyerotus
+     maaston rajoissa (60° pankkiraja säilyy).
+  5. Toistokynnys: 3 ajoa onnistumiselle / 5 epäonnistumiselle, siemenet 11/22/33
+     (docs/ORACLE_TESTING_PROTOCOL.md).
+  Vahvistus: nopea testisarja uudelleenajossa; 11A/E2 ajetaan uudelleen päätösten jälkeen.
 
 - [x] 3D-ohjaamo laajennettu DOS-moduuleilla: ALT/KTS-analogimittarit, ICP/UFC-näyttö ja ANN-varoituspaneeli (`f16_3d_cockpit.gd`). `AnalogDial`-asteikko korjattu: kierto ala-vasemmalta huipun kautta ala-oikealle (aukko alhaalla) ja kello mahtuu viewporttiin. Testi kattaa uudet solmut + 9 framebufferia.
 - [x] Photo-ohjaamo: paneeliin aidot läpinäkyvät reiät (`gen_f16_panel.py` RGBA) ja live-mittarit upotettu paneelin TAAKSE (priority 60 < 100, syvyyskompensointi). Face–hole-ero 0,0 px (`game/tools/photo_layout_probe.gd`). HUD-lasi prioriteetilla 110 näkyy paneelin päällä (oli piilossa, max priority 127). Instrumenttieditori ei photo-tilassa ohita rei'itystä. `StoresDisplay`-laskurit eivät enää valu viewportin ulkopuolelle (oikealle tasaus ilman leveyttä).
