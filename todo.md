@@ -493,6 +493,13 @@ tarkistettu ajamalla (ei pelkkiä väitteitä).
   AWACS t=768.1 tuhoutui t=816.8 (49 s); s=33: AWACS t=908.9 tuhoutui t=970.5 (62 s). Molemmat
   Mission failed. Vahvistus: 11A ei onnistu nykyisellä lento-AI:lla - sentry tuhoutuu aina ennen
   kuin autopilotti ehtii paikalle. Ainoa kehityssuunta: AI, joka jää puolustamaan sentryä.
+  → 2026-12-20 asetutkinta (käyttäjä): pisin ohjus = AMRAAM (AIM-120) 16 km (muut: AGM-65 10,
+  SA-2 9, SA-6 8, AIM-9 7). Kantama riittäisi periaatteessa, mutta pullonkaula on lukitus/paikalla
+  olo, ei kantama. Tehtäväkuvaus todistaa, että 11A on PUOLUSTUSTEHTÄVÄ (radio: "defend the
+  San Franciscan AWACS"; AWACS = saatettava), EI käsikirjoitettu häviö -> skriptiä ei muuteta.
+  Suojeluprioriteettia laajennettu (vihollinen < 8 km omasta koneesta), mutta ajo s=22 speed=4:
+  AWACS t=922.2 -> tuhoutui t=954.0 (32 s) -> Mission failed. Johtopäätös: tarvitaan escort/
+  guard-käyttäytyminen (pysy saatettavan lähellä), jotta ehtii torjua - ei enää pieniä muutoksia.
   → 2026-12-20 E2 speed=4, timeout 3600: **SUCCESS** - MISSION OVER result=success "Landed at base."
   (nav 5/5, runko 100 %, sim ~2316 s). E2 ON siis suoritettavissa: tarvitaan --ap_fire,
   --auto_loadout ja riittävä sim-aika. Huom: sama siemen eri nopeudella (speed 2 vs 4) antoi eri

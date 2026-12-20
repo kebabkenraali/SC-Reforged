@@ -2902,11 +2902,17 @@ func _autopilot() -> void:
 ## the route; a protected sentry is the same class - losing it can fail the
 ## mission outright (MISN-11A: the AWACS's death drives "Mission failed").
 func _threatens_friendly(e) -> bool:
-	if e.standby or e.attack_ids.is_empty():
+	if e.standby:
 		return false
 	for id in e.attack_ids:
 		var n = _node_for(id)
 		if n != null and n.alive and n != player and n.get("team") == player.team:
+			return true
+	# Proximity: an enemy circling an own-side aircraft threatens it even when
+	# the script does not name the target (11A: the AWACS dies on spawn).
+	for a in allies:
+		if is_instance_valid(a) and a.alive and a != player \
+				and a.global_position.distance_to(e.global_position) < 8000.0:
 			return true
 	return false
 
