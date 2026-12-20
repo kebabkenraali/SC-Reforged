@@ -47,7 +47,8 @@ todiste), DERIVED (johdettu koodista/datasta, ei DOS-vahvistettu), OPEN, BLOCKED
 
 - DOSBox-X ei aja peliä: Origin EMS/JEMM-portti ("Please type SC") - kaikki kokeillut buildit
   2026.12.01/2026.10.01 ja konfiguraatiot epäonnistuivat.
-- DOS-debuggeri lentotilassa (SCCD jumittuu; GOG 0.74:ssä ei debuggeria).
+- DOS-debuggeri lentotilassa. [2026-12-20: RATKAISTU - DOSBox-X:n debugger saatiin lentotilaan SCCD-patchilla
+  (VCPI DE09 puuttuu); GOG 0.74:ssä ei ole debuggeria. Ks. docs/re/DOSBOX_X_DEBUGGER_SESSION_2026-12-19.md.]
 - Käyttäjäpäätökset: jahtauksen lopetus, SAM/ilma-ammunnan väistö vs. letaalisuus,
   kanoninen tehtävämäärä, reg0/reg1-tulkinta.
 
@@ -56,6 +57,8 @@ todiste), DERIVED (johdettu koodista/datasta, ei DOS-vahvistettu), OPEN, BLOCKED
 P0 - suurin epävarmuus ensin:
 1. DOS-ajotodiste 0.74-reitillä: HUD luettavaksi (Ctrl+F5), NAV-laskurin vaihtumishetki (3a),
    laskeutuminen (3b) - tämä on ainoa tapa muuttaa DERIVED -> VERIFIED.
+   [2026-12-20: numerointi on ristiriitainen - AUDITOINTI-2026-12-16 määrittelee 3a = saapumisehto,
+   3b = laskukohta, 3c = debrief-rekisterit. HUD:n NAV-rivi on nyt luettu DOS-ajosta (000 HOME).]
 2. Taisteluselviytyminen: väistöpolitiikka vs. hyväksytty letaalisuus (käyttäjäpäätös).
 3. E2:n lopetusehto: mitä alkuperäinen tekee, kun pelaaja laskeutuu ja maali jää eloon.
 4. 11A: sentry suojeltuna vai ei - päätös + tarvittaessa AI-korjaus.

@@ -8350,7 +8350,7 @@ Skaala 1-10: 10 = valmis ja todistettu, 1 = tuskin aloitettu.
 | 5 | **Taistelu-AI (SAM/ohjukset, jahtauksen lopetus)** | 1-10 | 4 | 38 tehtävää kuolee ilmataisteluohjuksiin (88 osumaa); väistö vs. hyväksytty letaalisuus on käyttäjäpäätös. Jahtaus voi jatkua loputtomasti (6D, E2 s=1234). |
 | 6 | **Ohjaamo ja instrumentit** | 1-10 | 6 | F-16/F-22 alkuperäisistä tiedostoista, yksikkötestit vihreät, käyttäjän visuaalinen hyväksyntä. Ei DOS-vertailua; sijoittelu FOV/data-johdettu, ei 1:1. |
 | 7 | **HUD** | 1-10 | 6 | Layout/attachment/camera-testit vihreät. Ei DOS-HUD-vertailua; "0 vikaa" vain yksikkötasolla. |
-| 8 | **DOS-pariteettiverifiointi (oracle)** | 1-10 | 3 | MISN-1A lentää alkuperäisessä pelissä (GOG DOSBox 0.74) ja kuvasarjat tallennettu. P0-matriisi: 0 PASS. Kysymykset 3a/3b/3c OPEN (HUD ei luettavissa). [2026-12-20: DOSBox-X-debuggeri saatiin LENTOTILAAN - SCCD:n juurisyy oli VCPI-kutsu DE09 (ei tuettu) ja patch 0x1B9B ohittaa sen; debuggerilla vahvistettu DGROUP DS=75E1 ja [0x322F]=0x000A. Ks. docs/re/DOSBOX_X_DEBUGGER_SESSION_2026-12-19.md. HUD-kaappaukset glyph-tasolla yhä puuttuvat.] |
+| 8 | **DOS-pariteettiverifiointi (oracle)** | 1-10 | 3 | MISN-1A lentää alkuperäisessä pelissä (GOG DOSBox 0.74) ja kuvasarjat tallennettu. P0-matriisi: 0 PASS. Kysymykset 3a/3b/3c OPEN (HUD ei luettavissa). [2026-12-20: DOSBox-X-debuggeri saatiin LENTOTILAAN - SCCD:n juurisyy oli VCPI-kutsu DE09 (ei tuettu) ja patch 0x1B9B ohittaa sen; debuggerilla vahvistettu DGROUP DS=75E1 ja [0x322F]=0x000A. Ks. docs/re/DOSBOX_X_DEBUGGER_SESSION_2026-12-19.md. HUD:n NAV-rivi luettu lennossa (`000 HOME`), mutta 3a = saapumisehto (AUDITOINTI-2026-12-16) on yhä OPEN; HUD-kaappaukset glyph-tasolla yhä puuttuvat.] |
 | 9 | **Äänet ja musiikki** | 1-10 | 7 | Music-adlib-polku + music_test vihreä; ääniefektit alkuperäisistä PAK/VOC-tiedostoista. Ei DOS-äänen A/B-vertailua. |
 | 10 | **Kampanja, briefing/debrief, tallennus** | 1-10 | 6 | campaign_test, save/load ja debrief vihreät yksikkötesteissä; palkkio reg1-ketju toimii portissa, mutta alkuperäisen reg1-luku on OPEN. |
 
@@ -22963,7 +22963,8 @@ todiste), DERIVED (johdettu koodista/datasta, ei DOS-vahvistettu), OPEN, BLOCKED
 
 - DOSBox-X ei aja peliä: Origin EMS/JEMM-portti ("Please type SC") - kaikki kokeillut buildit
   2026.12.01/2026.10.01 ja konfiguraatiot epäonnistuivat.
-- DOS-debuggeri lentotilassa (SCCD jumittuu; GOG 0.74:ssä ei debuggeria).
+- DOS-debuggeri lentotilassa. [2026-12-20: RATKAISTU - DOSBox-X:n debugger saatiin lentotilaan SCCD-patchilla
+  (VCPI DE09 puuttuu); GOG 0.74:ssä ei ole debuggeria. Ks. docs/re/DOSBOX_X_DEBUGGER_SESSION_2026-12-19.md.]
 - Käyttäjäpäätökset: jahtauksen lopetus, SAM/ilma-ammunnan väistö vs. letaalisuus,
   kanoninen tehtävämäärä, reg0/reg1-tulkinta.
 
@@ -22972,6 +22973,8 @@ todiste), DERIVED (johdettu koodista/datasta, ei DOS-vahvistettu), OPEN, BLOCKED
 P0 - suurin epävarmuus ensin:
 1. DOS-ajotodiste 0.74-reitillä: HUD luettavaksi (Ctrl+F5), NAV-laskurin vaihtumishetki (3a),
    laskeutuminen (3b) - tämä on ainoa tapa muuttaa DERIVED -> VERIFIED.
+   [2026-12-20: numerointi on ristiriitainen - AUDITOINTI-2026-12-16 määrittelee 3a = saapumisehto,
+   3b = laskukohta, 3c = debrief-rekisterit. HUD:n NAV-rivi on nyt luettu DOS-ajosta (000 HOME).]
 2. Taisteluselviytyminen: väistöpolitiikka vs. hyväksytty letaalisuus (käyttäjäpäätös).
 3. E2:n lopetusehto: mitä alkuperäinen tekee, kun pelaaja laskeutuu ja maali jää eloon.
 4. 11A: sentry suojeltuna vai ei - päätös + tarvittaessa AI-korjaus.
