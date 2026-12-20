@@ -483,6 +483,9 @@ tarkistettu ajamalla (ei pelkkiä väitteitä).
   Lopputila: runko 30 %, 3 vihollista elossa, nav 2/5. Autopilotti tuhoaa osan mutta ei saa
   tehtävää valmiiksi edes tunnissa. E2 = RIKKI (6+ ei-onnistumista). Lisäksi ohjuslauisun
   kartio löysätty 0,35 -> 0,5 rad (hakupään hakuympyrä); testit vihreät.
+  → 2026-12-20 `--auto_loadout` (tehtävän mukaan paras kuorma, muut oletukset säilyvät):
+  E2 = nav 3/5 (paras tähän mennessä), runko 100 %, 1 vihollinen jäljellä, yhä timeout 3600 s.
+  11A = timeout, nav 1/2, ei AWACS-spawnia. Molemmat ajossa uudelleen speed=4 / timeout 3600.
 
 - [x] 3D-ohjaamo laajennettu DOS-moduuleilla: ALT/KTS-analogimittarit, ICP/UFC-näyttö ja ANN-varoituspaneeli (`f16_3d_cockpit.gd`). `AnalogDial`-asteikko korjattu: kierto ala-vasemmalta huipun kautta ala-oikealle (aukko alhaalla) ja kello mahtuu viewporttiin. Testi kattaa uudet solmut + 9 framebufferia.
 - [x] Photo-ohjaamo: paneeliin aidot läpinäkyvät reiät (`gen_f16_panel.py` RGBA) ja live-mittarit upotettu paneelin TAAKSE (priority 60 < 100, syvyyskompensointi). Face–hole-ero 0,0 px (`game/tools/photo_layout_probe.gd`). HUD-lasi prioriteetilla 110 näkyy paneelin päällä (oli piilossa, max priority 127). Instrumenttieditori ei photo-tilassa ohita rei'itystä. `StoresDisplay`-laskurit eivät enää valu viewportin ulkopuolelle (oikealle tasaus ilman leveyttä).
