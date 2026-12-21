@@ -528,6 +528,10 @@ tarkistettu ajamalla (ei pelkkiä väitteitä).
   1500+ s, etäisyys kasvoi 5 -> 16 km, nav 2/4, timeout) - 1/3 läpi. Korjaus
   `_guarded_friendly`: yksi guard-jakso enintään 120 s, sitten 240 s tauko reitille.
   Uusi ajo: 3/3 onnistui (runko 100 %), yksikkötestit 0 vikaa.
+  → 2026-12-20 11A s=11 (--ap_fire --auto_loadout, timeout 1200): MISSION OVER result=failed
+  "Mission failed." sim~969 s. Sentry-kohtaus 5 saapui sim 872.2, "Mission failed" ~950 ->
+  AWACS eli ~80 s. Pelaaja: 5 ilmavoittoa, 27 ohjusta ammuttu, runko 100 %, polttoaine 0 %.
+  "Defend sentry: reached", "Return to base: missed". 11A = RIKKI yhä.
   → 2026-12-20 E2 speed=4, timeout 3600: **SUCCESS** - MISSION OVER result=success "Landed at base."
   (nav 5/5, runko 100 %, sim ~2316 s). E2 ON siis suoritettavissa: tarvitaan --ap_fire,
   --auto_loadout ja riittävä sim-aika. Huom: sama siemen eri nopeudella (speed 2 vs 4) antoi eri
