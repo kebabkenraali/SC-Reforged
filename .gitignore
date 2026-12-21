@@ -6,6 +6,8 @@ __pycache__/
 
 # Engine binaries and other large tools (download separately, see README)
 tools/godot/*.exe
+tools/dosbox-x/
+tools/dosbox-x-portable.zip
 # Originator (WC/SC asset viewer + RLE shape decoder) is downloaded locally
 tools/originator/*.exe
 tools/originator/*.zip

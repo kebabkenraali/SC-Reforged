@@ -560,6 +560,10 @@ tarkistettu ajamalla (ei pelkkiä väitteitä).
   vahtikoiran pakotusta. `complete=0`: kampanja ei saavuttanut "CAMPAIGN COMPLETE" -riviä
   tässä ajossa (max_stage 18), mutta testin kriteeri (stage >= 5 ilman stage 4 -pakotusta)
   täyttyi.
+  → 2026-12-20 toistot 2 ja 3 (sama komento): **PASS** molemmat - max_stage 18 ja 19,
+  stage4_watchdog=0, 0 vikaa. Yhteensä **3/3 onnistumista** korjauksen jälkeen ->
+  kampanjasavu TOIMII (protokollan toistokynnys täyttyi). `exit=4` = koko ajon
+  aikakatkaisu (main.gd:907), ei lennon epäonnistuminen.
 - [x] Autopilotti: kova stall-vahti jyrkälle nousulle, 90 s lukoton kääntötaistelu → 20 s irtautuminen + uudelleenliittyminen, saapuva ohjus → väistö (beam) + vastatoimet. MISN-6D: failed → **success** (aiempi kuolema sim 3189 kääntötaisteluun). Koko sarja vihreä: 61/61 + loppulahestyminen + 3/3 täyttä MISN-1A-lentoa.
 - [x] A/B-varmistus: MISN-13B "Aircraft lost" toistuu myös ilman tämän päivän muutoksia → ei regressio (perustaso on vanhemmasta työpuusta).
 - [x] `main.gd`: uusi `--shot_stages=DIR` (huonekuvaus: stage + base-näyttö + keskustelu + lento), ikkunallisen `--campaign_auto`-ajon lopetus kampanjan päättyessä, 5 min lentokohtainen watchdog ja juuttumispoistuma. Dokumentoitu `docs/DEVELOPMENT_TOOLS.md`:ssä.
