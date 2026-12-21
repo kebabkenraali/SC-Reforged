@@ -191,12 +191,13 @@ func _mission(m) -> void:
 	var dormant: Array = m.dormant_part_indices()
 	var roles := _roles(m)
 	out.append("\n### Osat (PART)\n")
-	out.append("| id | malli | puoli | cast | alussa | start | AI | tuhottu | reitti |")
-	out.append("|---|---|---|---|---|---|---|---|---|")
+	out.append("| id | malli | puoli | camp | cast | alussa | start | AI | tuhottu | reitti |")
+	out.append("|---|---|---|---|---|---|---|---|---|---|")
 	for i in m.parts.size():
 		var p: Dictionary = m.parts[i]
 		var cast: String = m.cast[p.id] if p.id >= 0 and p.id < m.cast.size() else ""
-		out.append("| %d | %s | %d | %s | %s | %s | %s | %s | %s |" % [p.id, p.model, p.side, cast,
+		out.append("| %d | %s | %d | 0x%02X | %s | %s | %s | %s | %s | %s |" % [p.id, p.model, p.side,
+			int(p.get("camp", 1)) & 0xFF, cast,
 			"lepää (aktivoidaan 90)" if i in dormant else "mukana",
 			_b(p.slots[0]), _b(p.slots[1]), _b(p.slots[2]), _b(p.slots[3])])
 	out.append("\n### Kohtaukset (SCNE)\n")

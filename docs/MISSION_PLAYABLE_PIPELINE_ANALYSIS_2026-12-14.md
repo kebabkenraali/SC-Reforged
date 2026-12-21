@@ -1028,6 +1028,12 @@ C-130 and the hostile MiGs share side=1, so TEAM alone cannot separate them
 either. The original's final allegiance decision is still OPEN.
 [OPEN] Correct general rule for support aircraft like AWACS - needs original
 engine evidence, not a heuristic.
+[VERIFIED in the port, 2026-12-21] The current port classifies MISN-11A's AWACS as
+an ally: `mission_chain` now prints the camp byte per part, and AWACS id=17 is
+camp=0x01 (same as the player) while the F-18s are 0xFF. The older note above about
+the port spawning the AWACS with team=2 predates this and no longer applies. The
+AWACS is destroyed by the F-18s' scripted `a7 17` attack (10+ attackers, waves
+activated by block 8 as F-18s die), not by the player.
 
 ## 28. Allegiance byte REVERSED: PART+0x2D (`camp`), not +0x1C (`side`) (2026-12-16)
 
