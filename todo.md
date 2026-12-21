@@ -417,6 +417,11 @@ jotta selviää mitkä ovat pysyviä ja mitkä satunnaisia.
 kaikki "Aircraft lost"). Huom: sama siemen antoi aiemmassa matriisissa eri tuloksen, joten
 kaikki ajo ei ole täysin determinististä tai muutokset (CM-alue) vaikuttivat - yksittäinen
 ajo ei riitä päätökseen.
+→ 2026-12-21 retry2 (samat 8, maamaaliammunnan jälkeen): kaikki 8 yhä failed, lentoaika
+IDENTTINEN retry1:n kanssa (esim. 8A 4:10, 8B 5:20) -> ajot ovat deterministisiä samalla
+koodilla+siemenellä; aiempi ero matriisiin tuli koodimuutoksista (CM-korjaus), ei sattumasta.
+8A:n kuolinsyy vaihtui SAM-omuksista (90+90) F-16GRAYn ohjuksiin (80+70) CM-korjauksen
+jälkeen, mutta tulos pysyi samana.
 
 ## Istuntopäiväkirja 2026-12-20 (10 h -sprint, autonominen)
 
