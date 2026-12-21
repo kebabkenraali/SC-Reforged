@@ -411,6 +411,12 @@ Epäonnistuneet: 10C, 11X, 14A, 4A, 6A, 6D, 6X, 7A, 7D, 8A, 8B, 8X ("Aircraft lo
 SAM-letaalisuus on käyttäjäpäätös; 6D kuoli F-16GRAYn tykkiin (80+80) ilmataistelussa.
 Läheltä piti: 3A 20 %, 3B 30 %, 7C 30 %, 13B 76 %. Toistot siemenillä 22 ja 33 käynnissä,
 jotta selviää mitkä ovat pysyviä ja mitkä satunnaisia.
+→ 2026-12-21 uusinta-ajo samoille 13 epäonnistuneelle siemenellä 11 nykykoodilla
+(tmp/matrix_20261221_retry_s11): **5 muuttui onnistumiseksi** (10C, 11X, 6A, 6D, 6X;
+6X runko 88 %), **8 pysyi epäonnistuneena** (11A sentry, 14A, 4A, 7A, 7D, 8A, 8B, 8X -
+kaikki "Aircraft lost"). Huom: sama siemen antoi aiemmassa matriisissa eri tuloksen, joten
+kaikki ajo ei ole täysin determinististä tai muutokset (CM-alue) vaikuttivat - yksittäinen
+ajo ei riitä päätökseen.
 
 ## Istuntopäiväkirja 2026-12-20 (10 h -sprint, autonominen)
 
