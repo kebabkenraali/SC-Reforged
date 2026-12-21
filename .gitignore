@@ -8,6 +8,7 @@ __pycache__/
 tools/godot/*.exe
 tools/dosbox-x/
 tools/dosbox-x-portable.zip
+tools/bochs/
 # Originator (WC/SC asset viewer + RLE shape decoder) is downloaded locally
 tools/originator/*.exe
 tools/originator/*.zip
