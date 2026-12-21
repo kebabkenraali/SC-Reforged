@@ -44168,6 +44168,13 @@ docs/PROG_VM.md, tmp/repeatability/summary.csv.
     lohko 2 <- SCNE 1 on_update, lohko 3 <- ei viitettä = aito globaali (ajetaan joka tikki).
 
 Huom: matriisin perustaso 2026-12-14: 36 success / 5 incomplete / 20 failed / 13 NO_RESULT (74 lentoa).
+→ 2026-12-21 uusi headless-matriisi (44 tehtävää, 1 ajo/siemen 11, --ap_fire --auto_loadout
+--timeout=900; tmp/matrix_20261221/summary.csv): **31 success / 13 failed / 0 incomplete**.
+Epäonnistuneet: 10C, 11X, 14A, 4A, 6A, 6D, 6X, 7A, 7D, 8A, 8B, 8X ("Aircraft lost") ja
+11A ("Mission failed", sentry). Syyt: 8A kuoli kahteen SAM-osumaan (90+90, sama hetki) -
+SAM-letaalisuus on käyttäjäpäätös; 6D kuoli F-16GRAYn tykkiin (80+80) ilmataistelussa.
+Läheltä piti: 3A 20 %, 3B 30 %, 7C 30 %, 13B 76 %. Toistot siemenillä 22 ja 33 käynnissä,
+jotta selviää mitkä ovat pysyviä ja mitkä satunnaisia.
 
 ## Istuntopäiväkirja 2026-12-20 (10 h -sprint, autonominen)
 
