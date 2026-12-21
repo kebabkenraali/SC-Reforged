@@ -18,6 +18,7 @@ demo/Godot.exe
 game/models/
 
 # Build output and screenshots
+build/
 dist/
 dist.7z
 shots/
