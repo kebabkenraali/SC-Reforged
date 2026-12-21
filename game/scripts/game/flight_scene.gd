@@ -3205,6 +3205,18 @@ func _autopilot_ground() -> void:
 		aim = Vector3(tgt.global_position.x + away2.x * 4000.0,
 			player.global_position.y + 800.0,
 			tgt.global_position.z + away2.y * 4000.0)
+	# Cannon strafe: with no AGMs and no bombs left the gun is the only
+	# weapon for the remaining ground targets. Aim at the target on the way
+	# in; once it is behind, extend away instead of circling inside the AA.
+	var no_ground_stores: bool = agm_left == 0 and next_bomb_spec().is_empty()
+	if no_ground_stores \
+			and Vector2(player.velocity.x, player.velocity.z).dot(
+				Vector2(aim.x - player.global_position.x, aim.z - player.global_position.z)) < 0.0:
+		var away3 := Vector2(player.global_position.x - tgt.global_position.x,
+			player.global_position.z - tgt.global_position.z).normalized()
+		aim = Vector3(tgt.global_position.x + away3.x * 4000.0,
+			player.global_position.y + 800.0,
+			tgt.global_position.z + away3.y * 4000.0)
 	# A ground-attack aim can sit behind a ridge: sample the whole leg and
 	# keep the steering point above the highest ground on the way there.
 	aim = _clear_ground_aim(aim, 900.0)
@@ -3228,6 +3240,16 @@ func _autopilot_ground() -> void:
 			if ap_fire and absf(along) < 60.0 and cross < 60.0:
 				_player_bomb()
 				_ap_run_out = false
+	# Cannon strafe (see the aim block above): fire inside 1.6 km when the
+	# nose is on the target. The terrain pull-up guard runs at the top.
+	if no_ground_stores and dist < 1600.0:
+		_ap_debug = "gun dist=%.0f" % dist
+		if ap_fire and player.can_fire():
+			var to_t3: Vector3 = aim - player.global_position
+			if to_t3.length() > 1.0 \
+					and (-player.global_transform.basis.z).angle_to(to_t3.normalized()) < 0.06:
+				player.consume_round(0.033)
+				_fire(player)
 
 
 func _nearest_live_ground_target():

@@ -206,7 +206,31 @@ func _initialize() -> void:
 	gtarget.team = 2
 	_check("enemy target counts as an objective", flight.targets_left() == 1,
 		"left=%d" % flight.targets_left())
+	# Cannon strafe: with no AGMs and no bombs the gun is the only ground
+	# weapon. The autopilot must line up on the target and fire.
 	gtarget.free()
+	flight.player.respawn(Vector3(0.0, 900.0, 0.0), 0.0, 220.0)
+	flight.player.missiles = {}
+	flight.weapon_mode = "air"
+	flight.enemies = []
+	flight.waypoints = []
+	var starget = TestGroundTarget.new()
+	fixture_root.add_child(starget)
+	starget.global_position = Vector3(0.0, 0.0, -1400.0)
+	flight.targets = [starget]
+	flight.ground_objects = [starget]
+	flight._ap_gtgt = starget
+	flight.stats.shots = 0
+	var strafe_steps := 0
+	for i in 900:
+		flight._autopilot_ground()
+		flight.player._flight(1.0 / 60.0)
+		strafe_steps = i
+		if flight.stats.shots > 0:
+			break
+	_check("autopilot strafes a ground target when out of missiles and bombs",
+		flight.stats.shots > 0, "shots=%d steps=%d" % [flight.stats.shots, strafe_steps])
+	starget.free()
 	flight.free()
 
 	fixture_root.free()
