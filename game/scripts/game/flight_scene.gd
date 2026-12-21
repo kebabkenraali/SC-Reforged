@@ -3460,7 +3460,11 @@ func _autopilot_evade() -> void:
 	player.steer_towards(aim, 0.8, 350.0, AUTOPILOT_COMBAT_BANK_LIMIT)
 	player.throttle = 1.0
 	player.afterburner = true
-	_drop_countermeasure(player)
+	# A decoy can only blind a seeker that is close enough to see it
+	# (Missile.offer_decoy: 2600 m), so do not spend the 30 rounds from
+	# long range - the beam turn is what defeats a far missile.
+	if mdist < 3000.0:
+		_drop_countermeasure(player)
 	_ap_debug = "evade mdist=%.0f cm=%d" % [to_m.length(), player.countermeasures]
 
 
