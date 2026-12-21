@@ -102,6 +102,10 @@ Suurin yksittäinen puute ketjussa: **briefingin palkkio/bonus** (kohta 7).
 - [OBSERVED] 2026-12-21 tehtävämatriisi (44 tehtävää, headless, siemen 11, --ap_fire
   --auto_loadout): 31 success / 13 failed (10C 11X 14A 4A 6A 6D 6X 7A 7D 8A 8B 8X =
   "Aircraft lost", 11A = sentry). Toistot siemenillä 22/33 käynnissä.
+- [OBSERVED] 2026-12-21 uusinta-ajo samoille 13:lle nykykoodilla: 5 muuttui onnistumiseksi
+  (10C 11X 6A 6D 6X), 8 pysyi epäonnistuneena (11A 14A 4A 7A 7D 8A 8B 8X). Sama siemen
+  antoi eri tuloksen kuin ensimmäisessä matriisissa -> ei täysin deterministinen tai
+  muutokset vaikuttivat; yksittäinen ajo ei ratkaise.
 - [VERIFIED] Testisarja vihreä 2026-12-20 (`Aja_Testit.ps1 -Taydet 3`): kaikki
   yksikkötestit OK, loppulähestyminen incomplete (odotettu), täysi MISN-1A 3/3 success.
 - [FIXED] Guard-aikarajaus: MISN-1A:ssa autopilotti vartioi F-16desiä 1500+ s (etäisyys
